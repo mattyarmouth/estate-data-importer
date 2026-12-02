@@ -112,6 +112,12 @@ def test_name_columns():
     assert codes(parse_name_columns("", "", "", swapped=False)) == ["NAME_MISSING"]
     r = parse_name_columns("", "John & Jane", "Brown", swapped=False)
     assert r["contact_type"] == "household"
+    # couple titles in the Title column (common in agency CRMs)
+    r = parse_name_columns("Mr & Mrs", "", "Patel", swapped=False)
+    assert r["contact_type"] == "household"
+    assert people(r) == [{"title": "Mr", "last_name": "Patel"}, {"title": "Mrs", "last_name": "Patel"}]
+    r = parse_name_columns("MR AND MRS", "J", "SMITH", swapped=False)
+    assert people(r) == [{"title": "Mr", "last_name": "Smith"}, {"title": "Mrs", "last_name": "Smith"}]
 
 
 def test_recase_token():

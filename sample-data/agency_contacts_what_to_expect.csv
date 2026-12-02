@@ -1,0 +1,28 @@
+Ref,What was planted,What should happen
+AG00332,"Title='MR'; Forename='JOHN'; Surname=""O'NEILL""",All capitals -> Mr John O'Neill
+AG00477,Title='mrs'; Forename='sarah'; Surname='mcdonald',All lower case -> Mrs Sarah McDonald
+AG00475,Title=''; Forename='Taylor'; Surname='Grace',Looks swapped -> asks you
+AG00428,Title='Mr & Mrs'; Forename=''; Surname='Patel',Couple -> Mr Patel & Mrs Patel
+AG00124,Title=''; Forename='John & Jane'; Surname='Brown',Couple -> John Brown & Jane Brown
+AG00321,Title=''; Forename=''; Surname=''; Company='Seaview Property Holdings Ltd',Organisation
+AG00344,Title=''; Forename='Exors of the late'; Surname='Mrs E Walker',Executors -> asks you
+AG00467,Title=''; Forename=''; Surname='',No name -> asks you
+AG00143,Title=''; Forename='Tenant'; Surname='',Not a real name -> asks you
+AG00175,Title='Dr'; Forename='Siân'; Surname='Llŵyd-Evans',Welsh characters kept
+AG00097,Mobile='7700900321',Leading zero restored
+AG00447,Mobile='7.70090E+09',Excel-damaged phone -> kept in notes
+AG00087,Mobile='07700 900111 or 01632 960555'; Home Phone='',Two numbers in one cell -> split
+AG00441,E-mail='SOMEONE@EXAMPLE.CO.UK',Email domain lower-cased
+AG00083,E-mail='jo.bloggs@hotmial.com',"Possible typo -> suggested, not changed"
+AG00256,E-mail='no email on file',Invalid email -> kept in notes
+AG00258,Post Code=''; City='Bath BA1 2QH',Postcode moved out of the City column
+AG00103,Post Code='n r 30',Invalid postcode -> kept in notes
+AG00448,Date Added='12/25/2021',US-style date -> triggers the date question
+AG00481,Date Added='31/12/2099',Placeholder date -> left blank
+AG00351,Date Added='44927',Excel date number -> 01/01/2023
+AG00493,"Comments='Deposit Â£1,200 received'",Garbled £ repaired
+AG00147,Comments='Card 5555 5555 5555 4444 on file',Card number -> asks you to hide it
+AG00430,"Comments=""=cmd|' /C calc'!A0""",Formula made safe in the import file
+AG00362,Type='Contractor',Contact type matched
+AG00243,Type='VIP',Unknown contact type -> kept in notes
+AG00432 + AG00482,same person twice,"Flagged as a possible duplicate, both kept"

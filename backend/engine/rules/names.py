@@ -431,7 +431,7 @@ def parse_name_columns(title: str, first: str, last: str, swapped: bool, order: 
             return _blocked("NAME_TITLES_ONLY")
         return _blocked("NAME_MISSING")
     combined = " ".join(x for x in [title, first, last] if x)
-    if PARTY_SPLIT_RE.search(first) or PARTY_SPLIT_RE.search(last) or "," in combined:
+    if PARTY_SPLIT_RE.search(title) or PARTY_SPLIT_RE.search(first) or PARTY_SPLIT_RE.search(last) or "," in combined:
         r = parse_full_name(combined, order)
         return r
     r = parse_full_name(combined, "first_first")

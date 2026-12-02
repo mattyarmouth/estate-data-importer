@@ -12,7 +12,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
-from engine.issues import ISSUE_TYPES
+from engine.entities import contacts
+from engine.issues import ISSUE_TYPES, default_option
 from engine.profile import TARGETS, apply_answers, file_questions, validate_mapping
 from engine.rules import names
 
@@ -322,64 +323,190 @@ def get_issues(rid: int, db: DBSession = Depends(get_db), user: User = Depends(a
 
 @router.get("/runs/{rid}/issues/{code}")
 def get_issue_values(rid: int, code: str, page: int = 1, page_size: int = 25, only_undecided: bool = False,
+                     status: str = "all", q: str = "",
                      db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
     if code not in ISSUE_TYPES:
         raise HTTPException(404, "Unknown problem type.")
     f = db.get(File, r.file_id)
     return services.issue_values(db, rid, f.project_id, code, max(1, page), min(max(1, page_size), 200),
-                                 only_undecided)
+                                 only_undecided, status if status in ("all", "undecided", "decided") else "all",
+                                 q[:100])
+
+
+class DecisionItem(BaseModel):
+    fingerprint: str
+    action: str
+    value: str | None = Field(default=None, max_length=300)
 
 
 class DecisionIn(BaseModel):
     code: str
-    action: str
+    action: str | None = None
     fingerprints: list[str] | None = None
     all_undecided: bool = False
     value: str | None = Field(default=None, max_length=300)
+    items: list[DecisionItem] | None = None   # different choices per value, in one go
     confirm: bool = False
 
 
 NAME_CODES = {c for c in ISSUE_TYPES if c.startswith("NAME_")}
 
 
+def _check_choice(code: str, action: str, value: str | None) -> str | None:
+    """Validate one choice; returns the value to store. Raises a plain-English 422 when it can't be used."""
+    if action not in ISSUE_TYPES[code][1]:
+        raise HTTPException(422, "That choice isn't available for this problem.")
+    if action == "edit":
+        parsed = names.parse_full_name(value or "", "first_first")
+        if [c for c, _ in parsed["issues"] if ISSUE_TYPES[c][0] == "blocker"]:
+            raise HTTPException(422, "We still can't read that name safely. Try writing it like "
+                                     "'Mr John Smith', 'Mr & Mrs Smith' or 'Smith Lettings Ltd'.")
+        return value
+    if action == "edit_value":
+        ok, norm, msg = contacts.check_field_value(code, value or "", config.settings()["phones"]["allow_test_ranges"])
+        if not ok:
+            raise HTTPException(422, msg)
+        return norm
+    return None
+
+
+def _decision_message(code: str, action: str, records: int) -> str:
+    n = f"{records:,} contact{'s' if records != 1 else ''}"
+    if action == "exclude":
+        return f"{n} will be left out."
+    if action in ("edit", "edit_value"):
+        return f"Saved the corrected value for {n}."
+    return f"{messages.option_label(action, code)} – applied to {n}."
+
+
+def _save_decisions(db, f: File, rid: int, code: str, choices: list[tuple[str, str, str | None]], counts: dict,
+                    user: User, confirm: bool, kind: str = "decision") -> dict:
+    affected = sum(counts[fp] for fp, _, _ in choices)
+    threshold = config.settings()["decisions"]["bulk_confirm_threshold"]
+    if affected > threshold and not confirm:
+        raise HTTPException(409, {"needs_confirmation": True, "records": affected,
+                                  "message": f"This will change {affected:,} contacts. Are you sure?"})
+    group = str(uuid.uuid4())
+    for fp, action, value in choices:
+        db.add(Decision(project_id=f.project_id, code=code, fp=fp, action=action, value=value, group_id=group,
+                        records_affected=counts[fp], created_by=user.id))
+    actions = {a for _, a, _ in choices}
+    auth.audit(db, user.id, kind, f"run:{rid}", code=code, choice=",".join(sorted(actions)), values=len(choices),
+               records=affected, group=group)
+    db.commit()
+    msg = (_decision_message(code, next(iter(actions)), affected) if len(actions) == 1
+           else f"Applied the recommended choice to {affected:,} contacts.")
+    return {"group_id": group, "records": affected, "message": msg}
+
+
 @router.post("/runs/{rid}/decisions")
 def decide(rid: int, body: DecisionIn, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
     f = db.get(File, r.file_id)
-    if body.code not in ISSUE_TYPES or body.action not in ISSUE_TYPES[body.code][1]:
+    if body.code not in ISSUE_TYPES:
         raise HTTPException(422, "That choice isn't available for this problem.")
-    if body.action == "edit":
-        if body.code not in NAME_CODES or not body.fingerprints or len(body.fingerprints) != 1:
-            raise HTTPException(422, "Type a name for one value at a time.")
-        parsed = names.parse_full_name(body.value or "", "first_first")
-        blocking = [c for c, _ in parsed["issues"] if ISSUE_TYPES[c][0] == "blocker"]
-        if blocking:
-            raise HTTPException(422, "We still can't read that name safely. Try writing it like "
-                                     "'Mr John Smith', 'Mr & Mrs Smith' or 'Smith Lettings Ltd'.")
     existing = services.active_decisions(db, f.project_id)
     q = select(Issue.fp, func.count()).where(Issue.run_id == rid, Issue.code == body.code).group_by(Issue.fp)
     counts = dict(db.execute(q).all())
-    if body.all_undecided:
-        fps = [fp for fp in counts if (body.code, fp) not in existing]
+    if body.items:
+        choices = [(it.fingerprint, it.action, _check_choice(body.code, it.action, it.value))
+                   for it in body.items if it.fingerprint in counts]
     else:
-        fps = [fp for fp in (body.fingerprints or []) if fp in counts]
-    if not fps:
+        if not body.action:
+            raise HTTPException(422, "Choose what to do.")
+        if body.action in ("edit", "edit_value") and (not body.fingerprints or len(body.fingerprints) != 1):
+            raise HTTPException(422, "Type a value for one item at a time.")
+        value = _check_choice(body.code, body.action, body.value)
+        if body.all_undecided:
+            fps = [fp for fp in counts if (body.code, fp) not in existing]
+        else:
+            fps = [fp for fp in (body.fingerprints or []) if fp in counts]
+        choices = [(fp, body.action, value) for fp in fps]
+    if not choices:
         raise HTTPException(422, "There's nothing left to decide here.")
-    affected = sum(counts[fp] for fp in fps)
+    return _save_decisions(db, f, rid, body.code, choices, counts, user, body.confirm)
+
+
+class ApplyRecommendationsIn(BaseModel):
+    code: str | None = None
+    fingerprints: list[str] | None = None
+    confirm: bool = False
+
+
+@router.post("/runs/{rid}/recommendations/apply")
+def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession = Depends(get_db),
+                          user: User = Depends(auth.current_user)):
+    """Apply our recommended choice to every undecided value that has a concrete recommendation."""
+    r = _run(db, rid)
+    f = db.get(File, r.file_id)
+    if body.code and body.code not in ISSUE_TYPES:
+        raise HTTPException(404, "Unknown problem type.")
+    existing = services.active_decisions(db, f.project_id)
+    codes = [body.code] if body.code else list(db.scalars(select(Issue.code).where(Issue.run_id == rid).distinct()))
+    results = []
+    for code in codes:
+        rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == rid, Issue.code == code)
+                          .group_by(Issue.fp)).all()
+        counts = {fp: n for fp, n, _ in rows}
+        wanted = set(body.fingerprints or [])
+        ids = [i for fp, _, i in rows if (code, fp) not in existing and (not wanted or fp in wanted)]
+        choices = []
+        for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))) if ids else []:
+            advice, _ = services.item_advice(code, iss.raw, iss.data, iss.context)
+            if not (advice and advice["apply_ready"]):
+                continue
+            try:  # also re-checks typed values; confirming a default still counts as "checked"
+                value = _check_choice(code, advice["action"], advice.get("value"))
+            except HTTPException:
+                continue
+            choices.append((iss.fp, advice["action"], value))
+        if choices:
+            results.append((code, choices, counts))
+    total = sum(counts[fp] for _, ch, counts in results for fp, _, _ in ch)
+    if not total:
+        raise HTTPException(422, "There are no recommendations left to apply here.")
     threshold = config.settings()["decisions"]["bulk_confirm_threshold"]
-    if affected > threshold and not body.confirm:
-        raise HTTPException(409, {"needs_confirmation": True, "records": affected,
-                                  "message": f"This will change {affected:,} records. Are you sure?"})
+    if total > threshold and not body.confirm:
+        raise HTTPException(409, {"needs_confirmation": True, "records": total,
+                                  "message": f"This will apply our recommendation to {total:,} contacts. Are you sure?"})
     group = str(uuid.uuid4())
-    for fp in fps:
-        db.add(Decision(project_id=f.project_id, code=body.code, fp=fp, action=body.action,
-                        value=body.value if body.action == "edit" else None, group_id=group,
-                        records_affected=counts[fp], created_by=user.id))
-    auth.audit(db, user.id, "decision", f"run:{rid}", code=body.code, choice=body.action, values=len(fps),
-               records=affected, group=group)
+    for code, choices, counts in results:
+        for fp, action, value in choices:
+            db.add(Decision(project_id=f.project_id, code=code, fp=fp, action=action, value=value, group_id=group,
+                            records_affected=counts[fp], created_by=user.id))
+    auth.audit(db, user.id, "recommendations.apply", f"run:{rid}", code=body.code, records=total, group=group)
     db.commit()
-    return {"group_id": group, "records": affected}
+    return {"group_id": group, "records": total,
+            "message": f"Applied our recommendation to {total:,} contact{'s' if total != 1 else ''}."}
+
+
+class ClearIn(BaseModel):
+    code: str
+    fingerprints: list[str]
+
+
+@router.post("/runs/{rid}/decisions/clear")
+def clear_decisions(rid: int, body: ClearIn, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    """'Bring back': forget the decision for these values so they need deciding again."""
+    r = _run(db, rid)
+    f = db.get(File, r.file_id)
+    rows = db.scalars(select(Decision).where(Decision.project_id == f.project_id, Decision.code == body.code,
+                                             Decision.fp.in_(body.fingerprints), Decision.undone_at.is_(None))).all()
+    if not rows:
+        raise HTTPException(404, "There was no decision to remove.")
+    for d in rows:
+        d.undone_at = utcnow()
+    auth.audit(db, user.id, "decision.clear", f"run:{rid}", code=body.code, values=len(body.fingerprints))
+    db.commit()
+    return {"ok": True, "message": "Brought back – it needs a decision again."}
+
+
+@router.get("/runs/{rid}/left-out")
+def get_left_out(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    r = _run(db, rid)
+    f = db.get(File, r.file_id)
+    return services.left_out(db, r, f.project_id)
 
 
 @router.get("/runs/{rid}/decision-groups")
@@ -391,7 +518,7 @@ def decision_groups(rid: int, db: DBSession = Depends(get_db), user: User = Depe
                       .where(Decision.project_id == f.project_id, Decision.undone_at.is_(None))
                       .group_by(Decision.group_id, Decision.code, Decision.action)
                       .order_by(func.max(Decision.created_at).desc()).limit(20)).all()
-    return [{"group_id": g, "title": messages.short_title(c), "choice": messages.option_label(a), "records": n,
+    return [{"group_id": g, "title": messages.short_title(c), "choice": messages.option_label(a, c), "records": n,
              "at": t.isoformat()} for g, c, a, n, t in rows]
 
 

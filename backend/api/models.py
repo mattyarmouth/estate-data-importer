@@ -127,6 +127,7 @@ class Issue(Base):
     raw: Mapped[str] = mapped_column(Text)
     fp: Mapped[str] = mapped_column(String(16))
     data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    context: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # the contact's details, for reviewers
     __table_args__ = (Index("ix_issues_run_code_fp", "run_id", "code", "fp"), Index("ix_issues_run_row", "run_id", "row"))
 
 

@@ -75,6 +75,56 @@ OPTION_TEXT: dict[str, str] = {
     "keep_as_written": "Keep as written",
     "use_suggestion": "Use the suggested correction",
     "keep_both": "Keep both",
+    "edit_value": "Type the correct value",
+    "use_other_order": "Read it the other way round",
+}
+
+OK_TEXT: dict[str, str] = {
+    # what "ok" means for each warning, so the button says what it does
+    "NAME_INITIAL_UNASSIGNED": "Keep as it is",
+    "PHONE_DAMAGED": "Leave the phone blank",
+    "PHONE_UNRECOGNISED": "Leave the phone blank",
+    "EMAIL_INVALID": "Leave the email blank",
+    "POSTCODE_INVALID": "Leave the postcode blank",
+    "DATE_PLACEHOLDER": "Leave the date blank",
+    "DATE_UNREADABLE": "Leave the date blank",
+    "DATE_TWO_DIGIT_YEAR": "Leave the date blank",
+    "DATE_CONFLICTS_WITH_FILE_FORMAT": "Leave the date blank",
+    "ROLE_UNKNOWN": "Leave the contact type blank",
+    "LEGACY_ID_DUPLICATE": "Keep both",
+    "ROW_EXTRA_VALUES": "OK – keep them in the notes",
+}
+
+EDIT_VALUE_LABEL: dict[str, str] = {
+    "PHONE_DAMAGED": "Type the correct phone number",
+    "PHONE_UNRECOGNISED": "Type the correct phone number",
+    "EMAIL_INVALID": "Type the correct email",
+    "EMAIL_POSSIBLE_TYPO": "Type the correct email",
+    "POSTCODE_INVALID": "Type the correct postcode",
+    "DATE_PLACEHOLDER": "Enter the correct date",
+    "DATE_UNREADABLE": "Enter the correct date",
+    "DATE_TWO_DIGIT_YEAR": "Enter the correct date",
+    "DATE_CONFLICTS_WITH_FILE_FORMAT": "Enter the correct date",
+    "ROLE_UNKNOWN": "Choose the contact type",
+}
+
+# What happens if nobody makes a decision
+CONSEQUENCE: dict[str, str] = {
+    "blocker": "If you do nothing: these contacts won't be imported. They'll be listed in the 'not imported' file.",
+    "NAME_INITIAL_UNASSIGNED": "If you do nothing: imported as two people with the surname only; the initial stays on the addressee line.",
+    "PHONE_DAMAGED": "If you do nothing: imported without this phone number. What was there is kept in the notes.",
+    "PHONE_UNRECOGNISED": "If you do nothing: imported without this phone number. What was there is kept in the notes.",
+    "EMAIL_INVALID": "If you do nothing: imported without an email. What was there is kept in the notes.",
+    "EMAIL_POSSIBLE_TYPO": "If you do nothing: imported with the email exactly as written.",
+    "POSTCODE_INVALID": "If you do nothing: imported without a postcode. What was there is kept in the notes.",
+    "DATE_PLACEHOLDER": "If you do nothing: imported with no date.",
+    "DATE_UNREADABLE": "If you do nothing: imported with no date. What was there is kept in the notes.",
+    "DATE_TWO_DIGIT_YEAR": "If you do nothing: imported with no date. What was there is kept in the notes.",
+    "DATE_CONFLICTS_WITH_FILE_FORMAT": "If you do nothing: imported with no date. What was there is kept in the notes.",
+    "ROLE_UNKNOWN": "If you do nothing: imported with no contact type. What was there is kept in the notes.",
+    "DUPLICATE_POSSIBLE": "If you do nothing: both contacts are imported.",
+    "LEGACY_ID_DUPLICATE": "If you do nothing: both contacts are imported.",
+    "ROW_EXTRA_VALUES": "If you do nothing: imported, with the extra values in the notes.",
 }
 
 CHANGE_TEXT: dict[str, str] = {
@@ -116,7 +166,7 @@ def issue_title(code: str, n: int) -> str:
     title = ISSUE_TEXT.get(code, ("{n} records need checking", ""))[0]
     if n == 1:
         title = (title.replace("{n} contacts have", "1 contact has").replace("{n} names have", "1 name has")
-                 .replace("{n} names are", "1 name is").replace("{n} names don't", "1 name doesn't")
+                 .replace("{n} names are", "1 name is").replace("{n} names don't look like real names", "1 name doesn't look like a real name")
                  .replace("{n} contacts are", "1 contact is").replace("{n} contacts list", "1 contact lists")
                  .replace("{n} names might be companies", "1 name might be a company")
                  .replace("{n} values are", "1 value is").replace("{n} couples have", "1 couple has")
@@ -164,8 +214,20 @@ def short_title(code: str) -> str:
     return t.replace("{n} ", "").replace("We couldn't tell", "Couldn't tell").strip().capitalize()
 
 
-def option_label(option: str) -> str:
+def option_label(option: str, code: str | None = None) -> str:
+    if code and option == "ok" and code in OK_TEXT:
+        return OK_TEXT[code]
+    if code and option == "edit_value" and code in EDIT_VALUE_LABEL:
+        return EDIT_VALUE_LABEL[code]
+    if code == "DUPLICATE_POSSIBLE" and option == "exclude":
+        return "Leave this copy out"
+    if code == "LEGACY_ID_DUPLICATE" and option == "exclude":
+        return "Leave this one out"
     return OPTION_TEXT.get(option, option)
+
+
+def consequence(code: str, severity: str) -> str:
+    return CONSEQUENCE.get(code) or CONSEQUENCE["blocker" if severity == "blocker" else "EMAIL_INVALID"]
 
 
 def change_label(rule_id: str) -> str:

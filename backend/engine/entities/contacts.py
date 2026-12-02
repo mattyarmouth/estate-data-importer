@@ -298,6 +298,14 @@ def apply_decisions(rec: dict, decisions: dict, allow_test_phones: bool = False)
         elif code == "EMAIL_POSSIBLE_TYPO" and action == "use_suggestion":
             sug = issue.get("data", {}).get("suggestion")
             rec["emails"] = [sug if e == issue["raw"] else e for e in rec["emails"]]
+        elif action == "edit_value":
+            resolved = apply_field_value(rec, issue, d.get("value"), allow_test_phones)
+        elif code == "DATE_CONFLICTS_WITH_FILE_FORMAT" and action == "use_other_order":
+            from ..recommend import other_order_date
+            resolved = _set_date(rec, issue, other_order_date(issue["raw"]))
+        elif code == "DATE_TWO_DIGIT_YEAR" and action == "use_suggestion":
+            from ..recommend import two_digit_year_suggestion
+            resolved = _set_date(rec, issue, two_digit_year_suggestion(issue["raw"]))
         elif code == "VALUE_TOO_LONG":
             pass  # handled at render time
         if resolved:
@@ -314,6 +322,89 @@ def apply_decisions(rec: dict, decisions: dict, allow_test_phones: bool = False)
     if waiting:
         return rec, f"waiting:{waiting[0]['code']}"
     return rec, None
+
+
+NOTE_PREFIX = {
+    "PHONE_DAMAGED": "Damaged phone number from old system: ",
+    "PHONE_UNRECOGNISED": "Unrecognised phone number from old system: ",
+    "EMAIL_INVALID": "Unrecognised email from old system: ",
+    "POSTCODE_INVALID": "Unrecognised postcode from old system: ",
+    "DATE_UNREADABLE": "Date created from old system: ",
+    "DATE_TWO_DIGIT_YEAR": "Date created from old system: ",
+    "DATE_CONFLICTS_WITH_FILE_FORMAT": "Date created from old system: ",
+    "ROLE_UNKNOWN": "Contact type from old system: ",
+}
+ROLES = {"tenant", "landlord", "applicant", "vendor", "buyer", "guarantor", "contractor"}
+
+
+def _drop_note(rec, issue):
+    """Once a value has been fixed, the 'kept in notes' line for it is no longer needed."""
+    prefix = NOTE_PREFIX.get(issue["code"])
+    if not prefix or not rec.get("notes"):
+        return
+    line = prefix + issue["raw"]
+    kept = [l for l in rec["notes"].split("\n") if l != line]
+    rec["notes"] = "\n".join(kept) or None
+
+
+def _set_date(rec, issue, iso):
+    if not iso:
+        return False
+    rec["created_date"] = iso
+    _drop_note(rec, issue)
+    return True
+
+
+def check_field_value(code: str, value: str, allow_test_phones: bool = False) -> tuple[bool, str | None, str]:
+    """Validate a value typed in by a reviewer. Returns (ok, normalised value, plain-English message)."""
+    value = (value or "").strip()
+    if code in ("EMAIL_INVALID", "EMAIL_POSSIBLE_TYPO"):
+        valid, _, bad, _ = emails.parse_email_cell(value)
+        if len(valid) == 1 and not bad:
+            return True, valid[0], ""
+        return False, None, "That isn't a valid email address."
+    if code in ("PHONE_DAMAGED", "PHONE_UNRECOGNISED"):
+        nums, _, probs = phones.parse_phone_cell(value, allow_test_phones)
+        if len(nums) == 1 and not probs:
+            return True, nums[0][1], ""
+        return False, None, "That isn't a valid UK phone number."
+    if code == "POSTCODE_INVALID":
+        pc = postcodes.normalise_postcode(value)
+        return (True, pc, "") if pc else (False, None, "That isn't a valid UK postcode.")
+    if code.startswith("DATE_"):
+        iso, _, prob = dates.parse_date(value, "dmy", ())
+        if iso and not prob:
+            return True, iso, ""
+        return False, None, "That isn't a valid date. Use the date picker or write it like 25/12/2021."
+    if code == "ROLE_UNKNOWN":
+        v = ROLE_SYNONYMS.get(value.casefold(), value.casefold())
+        return (True, v, "") if v in ROLES else (False, None, "Choose one of the contact types.")
+    return False, None, "This value can't be typed in."
+
+
+def apply_field_value(rec, issue, value, allow_test_phones=False) -> bool:
+    code = issue["code"]
+    ok, norm, _ = check_field_value(code, value or "", allow_test_phones)
+    if not ok:
+        return False
+    if code in ("EMAIL_INVALID", "EMAIL_POSSIBLE_TYPO"):
+        if code == "EMAIL_POSSIBLE_TYPO" and issue["raw"] in rec["emails"]:
+            rec["emails"] = [norm if e == issue["raw"] else e for e in rec["emails"]]
+        elif norm not in rec["emails"]:
+            rec["emails"] = rec["emails"] + [norm]
+    elif code in ("PHONE_DAMAGED", "PHONE_UNRECOGNISED"):
+        nums, _, _ = phones.parse_phone_cell(value, allow_test_phones)
+        e164, national, ptype = nums[0]
+        if all(p["e164"] != e164 for p in rec["phones"]):
+            rec["phones"] = rec["phones"] + [{"e164": e164, "national": national, "type": ptype}]
+    elif code == "POSTCODE_INVALID":
+        rec["address"] = {**rec["address"], "postcode": norm}
+    elif code.startswith("DATE_"):
+        rec["created_date"] = norm
+    elif code == "ROLE_UNKNOWN":
+        rec["role"] = norm
+    _drop_note(rec, issue)
+    return True
 
 
 def _replace_name(rec, nr, issue):

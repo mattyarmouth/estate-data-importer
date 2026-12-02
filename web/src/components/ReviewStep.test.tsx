@@ -11,16 +11,26 @@ const review = {
   needs_decision: [{
     code: "NAME_JUNK", title: "4 names don't look like real names", description: "Things like 'Occupier'.", records: 4,
     undecided_records: 4, distinct_values: 4, examples: [{ value: "Occupier", reference: "C1", count: 1 }],
-    options: [{ id: "exclude", label: "Leave out", recommended: true }, { id: "edit", label: "Type the correct name", recommended: false }],
-    decided: {}, needs_decision: true,
+    options: [{ id: "exclude", label: "Leave out", default: false }, { id: "edit", label: "Type the correct name", default: false }],
+    decided: {}, needs_decision: true, severity: "blocker",
+    consequence: "If you do nothing: these contacts won't be imported.",
+    recommendation: { applicable_records: 4, single: true, action: "exclude", label: "Leave out", reason: "No name and no contact details.", breakdown: [{ label: "Leave out", records: 4 }] },
   }],
 };
 
+const ctx = { name: "Occupier", read_as: "", reference: "C1", row: 5, line: 6, phones: ["07700900111"], emails: [], address: "1 High St, Bath", role: "tenant", created: null, notes: null };
+const values = {
+  items: [{ fingerprint: "fp1", value: "Occupier", records: 1, reference: "C1", row: 5, decision: null, context: ctx,
+    recommendation: { action: "exclude", label: "Leave out", reason: "No name and no contact details.", value: null, apply_ready: true }, previews: {} }],
+  total: 4, page: 1, page_size: 3, options: review.needs_decision[0].options, title: "t", description: "d", consequence: "c", field_kind: "name",
+};
+const leftout = { left_out: [], waiting: [], counts: { left_out: 0, waiting: 4 } };
 const mapping = { columns: [{ name: "Fullname", filled: 98 }], targets: [{ id: "full_name", label: "Full name (all in one)" }], mapping: { Fullname: "full_name" }, rows: 100 };
 
 function setup(fetchImpl: (url: string, init?: RequestInit) => any) {
   globalThis.fetch = vi.fn(async (url: any, init?: any) => {
-    const body = String(url).endsWith("/mapping") ? mapping : fetchImpl(String(url), init);
+    const u = String(url);
+    const body = u.endsWith("/mapping") ? mapping : u.includes("/issues/NAME_JUNK") ? values : u.endsWith("/left-out") ? leftout : fetchImpl(u, init);
     if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }) as any;
@@ -43,6 +53,14 @@ test("charts: health split, decision meter and column completeness are readable 
   expect(await screen.findByLabelText("Fullname: 98% filled in (98 of 100)")).toBeInTheDocument();
 });
 
+test("shows the contact, our recommendation and what happens if you do nothing", async () => {
+  setup((url) => (url.endsWith("/issues") ? review : []));
+  expect(await screen.findByText("1 High St, Bath", { exact: false })).toBeInTheDocument();
+  expect(screen.getByText("If you do nothing: these contacts won't be imported.")).toBeInTheDocument();
+  expect(screen.getAllByText(/No name and no contact details/).length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "Apply recommendation (4)" })).toBeInTheDocument();
+});
+
 test("bulk decision asks for confirmation when the server requires it", async () => {
   const calls: any[] = [];
   setup((url, init) => {
@@ -50,7 +68,7 @@ test("bulk decision asks for confirmation when the server requires it", async ()
       const body = JSON.parse(init!.body as string);
       calls.push(body);
       if (!body.confirm) return new Response(JSON.stringify({ detail: { needs_confirmation: true, records: 900, message: "This will change 900 records. Are you sure?" } }), { status: 409, headers: { "content-type": "application/json" } });
-      return { group_id: "g", records: 900 };
+      return { group_id: "g", records: 900, message: "900 contacts will be left out." };
     }
     return url.endsWith("/issues") ? review : [];
   });
@@ -59,6 +77,9 @@ test("bulk decision asks for confirmation when the server requires it", async ()
   await userEvent.click(screen.getByRole("button", { name: "Yes, apply it" }));
   await waitFor(() => expect(calls).toHaveLength(2));
   expect(calls[1]).toMatchObject({ code: "NAME_JUNK", action: "exclude", all_undecided: true, confirm: true });
+  // a toast confirms it, with Undo
+  expect(await screen.findByText("900 contacts will be left out.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
 });
 
 test("creating files with decisions outstanding warns first", async () => {

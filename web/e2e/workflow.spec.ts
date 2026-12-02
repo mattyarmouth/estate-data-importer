@@ -25,25 +25,24 @@ test("happy path: upload → recognised layout → review every decision → dow
   await card(page, /executors/).getByRole("button", { name: "Bring in as an organisation" }).click();
   await card(page, /payment card/).getByRole("button", { name: "Hide the card number (recommended)" }).click();
 
-  // type a name in for the blank one
-  await card(page, "1 contact has no name").getByRole("button", { name: "Look at it" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Type the correct name" }).click();
-  await dialog.getByLabel("Correct name").fill("TBC");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("alert")).toContainText("We still can't read that name safely");
-  await dialog.getByLabel("Correct name").fill("Mr Joe Bloggs");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByText("Type the correct name: Mr Joe Bloggs")).toBeVisible();
+  // type a name in for the blank one, right on the card (bad names are refused with a reason)
+  const noName = card(page, "1 contact has no name");
+  await expect(noName.getByText("If you do nothing: these contacts won't be imported", { exact: false })).toBeVisible();
+  await noName.getByRole("button", { name: "Type the correct name" }).click();
+  await noName.getByLabel("Correct name").fill("TBC");
+  await noName.getByRole("button", { name: "Save" }).click();
+  await expect(noName.getByRole("alert")).toContainText("We still can't read that name safely");
+  await noName.getByLabel("Correct name").fill("Mr Joe Bloggs");
+  await noName.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saved the corrected value" })).toBeVisible();
+  await expect(card(page, "1 contact has no name")).toContainText("Decided: Type the correct name (1)");
   await checkScreen(page);
-  await page.keyboard.press("Escape");
 
-  await card(page, /title but no name/).getByRole("button", { name: "Look at it" }).click();
-  await dialog.getByRole("button", { name: "Type the correct name" }).click();
-  await dialog.getByLabel("Correct name").fill("Mr & Mrs Green");
-  await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByText("Type the correct name: Mr & Mrs Green")).toBeVisible();
-  await page.keyboard.press("Escape");
+  const titles = card(page, /title but no name/);
+  await titles.getByRole("button", { name: "Type the correct name" }).click();
+  await titles.getByLabel("Correct name").fill("Mr & Mrs Green");
+  await titles.getByRole("button", { name: "Save" }).click();
+  await expect(card(page, /title but no name/)).toContainText("Decided: Type the correct name (1)");
 
   await expect(page.getByText("Nothing is waiting for you. You can create the import files.")).toBeVisible();
   await page.getByRole("button", { name: "Create import files" }).click();
@@ -195,4 +194,74 @@ test("closing the tab during processing doesn't stop it", async ({ page, context
   const again = await context.newPage();
   await again.goto(url);
   await expect(again.getByRole("heading", { name: "Needs your decision" })).toBeVisible();
+});
+
+test("review workflow: contact details, recommendations with reasons, fixes, review-all, bring back", async ({ page }) => {
+  await newProject(page, "Review workflow Ltd");
+  await uploadFile(page, "agency_contacts_export.csv");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Day first (31/01/2024)").check();
+  await page.getByRole("button", { name: "Start processing" }).click();
+  await expect(page.getByRole("heading", { name: "Needs your decision" })).toBeVisible();
+
+  // every card shows who the contact is and what we recommend, with a reason and a preview
+  const order = card(page, /first name in 1 name/);
+  await expect(order.getByText(/Ref AG\d+ · row \d+/)).toBeVisible();
+  await expect(order.getByText("'Taylor' is usually a surname and 'Grace' is usually a first name.")).toBeVisible();
+  await expect(order.getByRole("button", { name: /They're surname first – swap them.*Grace Taylor/ })).toBeVisible();
+
+  // warnings now have real actions: read the US date the other way round
+  const date = card(page, /doesn't fit the date format/);
+  await expect(date.getByRole("button", { name: /Read it the other way round.*25 December 2021/ })).toBeVisible();
+  await date.getByRole("button", { name: /Read it the other way round/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Read it the other way round" })).toBeVisible();
+
+  // type a correct value: a bad postcode is refused, a good one is saved
+  const pc = card(page, /postcode isn't a valid UK postcode/);
+  await pc.getByRole("button", { name: "Type the correct postcode" }).click();
+  await pc.getByLabel("Type the correct postcode").fill("nonsense");
+  await pc.getByRole("button", { name: "Save" }).click();
+  await expect(pc.getByRole("alert")).toContainText("isn't a valid UK postcode");
+  await pc.getByLabel("Type the correct postcode").fill("nr30 2ab");
+  await pc.getByRole("button", { name: "Save" }).click();
+  await expect(card(page, /postcode isn't a valid UK postcode/)).toContainText("Decided: Type the correct postcode (1)");
+
+  // the duplicate shows the other contact; leaving it out lands in "Not being imported", then bring it back
+  const dup = card(page, /might be a duplicate/);
+  await expect(dup.getByText("Matches this contact")).toBeVisible();
+  await dup.getByRole("button", { name: "Leave this copy out" }).click();
+  const leftOut = page.locator("section", { has: page.getByRole("heading", { name: "Not being imported" }) });
+  await expect(leftOut.getByText("Helen Marsh", { exact: false })).toBeVisible();
+  await leftOut.getByRole("button", { name: "Bring back" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Brought back" })).toBeVisible();
+  await checkScreen(page);
+
+  // apply every remaining recommendation in one go, then undo it from the toast
+  await page.getByRole("button", { name: /Apply all our recommendations/ }).click();
+  const toast = page.getByRole("status").filter({ hasText: "Applied our recommendation" });
+  await expect(toast).toBeVisible();
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Undone." })).toBeVisible();
+});
+
+test("review all: search, select several and act on them together", async ({ page }) => {
+  await newProject(page, "Bulk select Ltd");
+  await uploadFile(page, "contacts_export.csv");
+  await page.getByRole("button", { name: "Start processing" }).click();
+  const junk = card(page, "4 names don't look like real names");
+  await junk.getByRole("button", { name: "Review all 4" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("Search by value, name or reference").fill("TBC");
+  await dlg.getByRole("button", { name: "Search" }).click();
+  await expect(dlg.locator("li")).toHaveCount(1);
+  await dlg.getByLabel("Search by value, name or reference").fill("");
+  await dlg.getByRole("button", { name: "Search" }).click();
+  await expect(dlg.locator("ul > li")).toHaveCount(4);
+  await checkScreen(page);
+  await dlg.getByLabel("Select TBC").check();
+  await dlg.getByLabel("Select test test").check();
+  await dlg.getByRole("button", { name: "Leave out – selected" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "2 contacts will be left out" })).toBeVisible();
+  await dlg.getByRole("tab", { name: "Decided" }).click();
+  await expect(dlg.getByText("✓ Decided: Leave out")).toHaveCount(2);
 });

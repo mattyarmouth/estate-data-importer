@@ -135,7 +135,7 @@ def test_full_contacts_workflow(client):
     assert codes["NAME_JUNK"]["title"] == "4 names don't look like real names"
     # card numbers are never shown in the UI
     assert all("4111 1111" not in e["value"] for e in codes["NOTES_CARD_NUMBER"]["examples"])
-    assert any(o["recommended"] and o["id"] == "redact" for o in codes["NOTES_CARD_NUMBER"]["options"])
+    assert codes["NOTES_CARD_NUMBER"]["recommendation"]["action"] == "redact"
 
     def decide(**body):
         return client.post(f"/api/runs/{rid}/decisions", json=body, headers=H)
@@ -333,3 +333,69 @@ def test_large_file_progress_updates(client, tmp_path):
     rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
     work()
     assert client.get(f"/api/runs/{rid}").json()["status"] == "review"
+
+
+def test_review_workflow_advice_fixes_and_bring_back(client):
+    """Context, recommendations, typed-in fixes, apply-recommendations, bring back and the left-out list."""
+    from conftest import REPO
+    pid = new_project(client, "Review Ltd")
+    fid = upload(client, pid, REPO / "sample-data" / "agency_contacts_export.csv")
+    work()
+    m = client.get(f"/api/files/{fid}/mapping").json()["mapping"]
+    client.put(f"/api/files/{fid}/mapping", json={"mapping": m}, headers=H)
+    q = client.get(f"/api/files/{fid}/questions").json()["questions"]
+    client.put(f"/api/files/{fid}/questions", json={"answers": {q[0]["id"]: "dmy"}}, headers=H)
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    rev = client.get(f"/api/runs/{rid}/issues").json()
+    groups = {g["code"]: g for g in rev["needs_decision"] + rev["for_information"]}
+    # every group says what happens if you do nothing, and warnings now have real actions
+    assert all(g["consequence"].startswith("If you do nothing") for g in groups.values())
+    assert [o["id"] for o in groups["DATE_CONFLICTS_WITH_FILE_FORMAT"]["options"]] == ["use_other_order", "ok", "edit_value"]
+    assert groups["DATE_CONFLICTS_WITH_FILE_FORMAT"]["recommendation"]["label"] == "Read it the other way round"
+    assert groups["NAME_ORDER_UNCLEAR"]["recommendation"]["action"] == "surname_first"
+
+    # items carry the contact's details, advice and previews of each choice
+    it = client.get(f"/api/runs/{rid}/issues/NAME_ORDER_UNCLEAR").json()["items"][0]
+    assert it["context"]["reference"].startswith("AG") and it["context"]["address"]
+    assert it["previews"] == {"surname_first": "Grace Taylor", "first_name_first": "Taylor Grace"}
+    dup = client.get(f"/api/runs/{rid}/issues/DUPLICATE_POSSIBLE").json()["items"][0]
+    assert dup["context"]["other"]["name"] == dup["context"]["name"]          # shows the other contact
+    assert dup["recommendation"]["action"] == "exclude"
+
+    # typed-in values are validated and normalised
+    pc = client.get(f"/api/runs/{rid}/issues/POSTCODE_INVALID").json()["items"][0]
+    bad = client.post(f"/api/runs/{rid}/decisions", json={"code": "POSTCODE_INVALID", "action": "edit_value",
+                                                          "fingerprints": [pc["fingerprint"]], "value": "XYZ"}, headers=H)
+    assert bad.status_code == 422 and "postcode" in bad.json()["detail"]
+    ok = client.post(f"/api/runs/{rid}/decisions", json={"code": "POSTCODE_INVALID", "action": "edit_value",
+                                                         "fingerprints": [pc["fingerprint"]], "value": "nr302ab"}, headers=H)
+    assert ok.status_code == 200 and ok.json()["message"].startswith("Saved the corrected value")
+
+    # apply all recommendations in one go
+    res = client.post(f"/api/runs/{rid}/recommendations/apply", json={}, headers=H).json()
+    assert res["records"] >= 8 and res["message"].startswith("Applied our recommendation")
+    rev = client.get(f"/api/runs/{rid}/issues").json()
+    still = {g["code"] for g in rev["needs_decision"] if g["undecided_records"]}
+    assert still <= {"NAME_JUNK", "NAME_MISSING"}  # these need a person: they have contact details but no usable name
+
+    out = client.get(f"/api/runs/{rid}/left-out").json()
+    assert any(e["code"] == "DUPLICATE_POSSIBLE" for e in out["left_out"])
+    # bring the duplicate back
+    d = next(e for e in out["left_out"] if e["code"] == "DUPLICATE_POSSIBLE")
+    assert client.post(f"/api/runs/{rid}/decisions/clear", json={"code": d["code"], "fingerprints": [d["fingerprint"]]},
+                       headers=H).status_code == 200
+    out2 = client.get(f"/api/runs/{rid}/left-out").json()
+    assert out2["counts"]["left_out"] == out["counts"]["left_out"] - 1
+
+    # the fixes land in the import file
+    client.post(f"/api/runs/{rid}/exports", headers=H)
+    work()
+    exp = client.get(f"/api/runs/{rid}/results").json()["export"]
+    imp = next(x for x in exp["files"] if x["kind"] == "import")
+    rows = list(csv.DictReader(io.StringIO(client.get(f"/api/exports/{exp['id']}/download/{imp['name']}").text)))
+    assert any(r["Postcode"] == "NR30 2AB" for r in rows)
+    assert any(r["CreatedDate"] == "25/12/2021" for r in rows)              # US date read the other way round
+    assert any(r["Email"] == "jo.bloggs@hotmail.com" for r in rows)         # typo corrected
+    taylor = next(r for r in rows if r["LastName1"] == "Taylor" and r["FirstName1"] == "Grace")
+    assert taylor

@@ -45,11 +45,19 @@ export type FileInfo = {
 };
 export type Project = { id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean };
 export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; files_done: number; contacts: number; light: string; created_at: string; completed: boolean };
-export type Option = { id: string; label: string; recommended: boolean };
+export type Option = { id: string; label: string; default: boolean };
+export type Advice = { action: string; label: string; reason: string; value: string | null; apply_ready: boolean };
+export type GroupAdvice = { applicable_records: number; single: boolean; action: string; label: string; reason: string; breakdown: { label: string; records: number }[] };
+export type Context = {
+  name: string; read_as: string; reference: string | null; row: number; line: number; phones: string[]; emails: string[];
+  address: string; role: string | null; created: string | null; notes: string | null;
+  other?: Omit<Context, "other"> | null;
+};
 export type IssueGroup = {
   code: string; title: string; description: string; records: number; undecided_records: number; distinct_values: number;
   examples: { value: string; reference: string | null; count: number }[]; options: Option[];
   decided: Record<string, number>; needs_decision: boolean;
+  consequence: string; severity: string; recommendation: GroupAdvice | null;
 };
 export type Review = {
   needs_decision: IssueGroup[]; for_information: IssueGroup[]; waiting_records: number;
@@ -57,7 +65,20 @@ export type Review = {
   health: { ready: number; with_note: number; waiting: number; left_out: number; total: number };
   decisions: { total: number; decided: number };
 };
-export type ValueItem = { fingerprint: string; value: string; records: number; reference: string | null; row: number; decision: { action: string; label: string; value: string | null } | null };
+export type ValueItem = {
+  fingerprint: string; value: string; records: number; reference: string | null; row: number;
+  decision: { action: string; label: string; value: string | null } | null;
+  context: Context | null; recommendation: Advice | null; previews: Record<string, string>;
+};
+export type ValuesPage = {
+  items: ValueItem[]; total: number; page: number; page_size: number; options: Option[]; title: string;
+  description: string; consequence: string; field_kind: "name" | "date" | "email" | "phone" | "postcode" | "role" | null;
+};
+export type LeftOut = {
+  left_out: { row: number; reference: string; name: string; reason: string; code: string; fingerprint: string }[];
+  waiting: { row: number; reference: string; name: string; reason: string; code: string; fingerprint: string }[];
+  counts: { left_out: number; waiting: number };
+};
 export type Results = {
   export: null | {
     id: number; status: string; error: string | null; batch_id: string;

@@ -9,14 +9,13 @@ from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
 from engine.entities import contacts
-from engine.issues import BLOCKER, ISSUE_TYPES, default_option
+from engine.issues import BLOCKER, ISSUE_TYPES, default_option, severity
 from engine.runner import iter_records
 from engine.rules import text
 
 from . import settings
 from .models import Decision, File, Issue, Recipe, Run
 
-RECOMMENDED = {"NOTES_CARD_NUMBER": "redact", "NAME_JUNK": "exclude", "ENGINE_ERROR": "exclude"}
 
 
 def upload_dir(file_id: int) -> Path:
@@ -46,21 +45,47 @@ def active_decisions(db: DBSession, project_id: int) -> dict:
     return {(d.code, d.fp): {"action": d.action, "value": d.value} for d in rows}
 
 
+def record_context(rec: dict) -> dict:
+    """The details a reviewer needs to recognise a contact. Card numbers are hidden."""
+    a = rec.get("address") or {}
+    return {
+        "name": rec.get("name_raw") or rec.get("addressee") or "",
+        "read_as": rec.get("addressee") or rec.get("organisation_name") or "",
+        "reference": rec.get("legacy_id"), "row": rec.get("row"), "line": rec.get("line"),
+        "phones": [p["national"] for p in rec.get("phones") or []],
+        "emails": list(rec.get("emails") or []),
+        "address": ", ".join(x for x in [a.get("line1"), a.get("line2"), a.get("town"), a.get("postcode")] if x),
+        "role": rec.get("role"), "created": rec.get("created_date"),
+        "notes": text.redact_cards(rec["notes"])[:300] if rec.get("notes") else None,
+    }
+
+
 def load_issues(db: DBSession, run_id: int):
     """Copy issues from the run's checkpoint files into the database (idempotent)."""
+    from engine.runner import load_duplicate_issues
     db.execute(delete(Issue).where(Issue.run_id == run_id))
+    wanted = {i["data"]["other_row"] for lst in load_duplicate_issues(run_dir(run_id)).values() for i in lst
+              if i.get("data", {}).get("other_row")}
+    others: dict[int, dict] = {}
     batch = []
     for rec in iter_records(run_dir(run_id)):
+        ctx = record_context(rec)
+        if rec["row"] in wanted:
+            others[rec["row"]] = ctx
         for i in rec["issues"]:
             raw = i["raw"]
             if i["code"] == "NOTES_CARD_NUMBER":
                 raw = text.redact_cards(raw)  # never show card numbers in the UI
             elif i["code"] == "DUPLICATE_POSSIBLE" and raw.startswith("+44"):
                 raw = "0" + raw[3:]  # show UK numbers the way people write them
+            c = ctx
+            other_row = (i.get("data") or {}).get("other_row")
+            if other_row:
+                c = {**ctx, "other": others.get(other_row)}
             batch.append({"run_id": run_id, "row": rec["row"], "legacy_id": rec.get("legacy_id"),
                           "display_name": (rec.get("name_raw") or rec.get("addressee") or "")[:300],
                           "code": i["code"], "field": i["field"][:100], "severity": i["severity"],
-                          "raw": raw[:2000], "fp": i["fp"], "data": i.get("data")})
+                          "raw": raw[:2000], "fp": i["fp"], "data": i.get("data"), "context": c})
             if len(batch) >= 5000:
                 db.execute(insert(Issue), batch)
                 batch = []
@@ -70,9 +95,46 @@ def load_issues(db: DBSession, run_id: int):
 
 
 def _option_list(code: str) -> list[dict]:
-    rec = RECOMMENDED.get(code) or default_option(code)
-    return [{"id": o, "label": messages.option_label(o), "recommended": o == rec}
+    return [{"id": o, "label": messages.option_label(o, code), "default": o == default_option(code)}
             for o in ISSUE_TYPES[code][1]]
+
+
+def item_advice(code: str, raw: str, data: dict | None, ctx: dict | None) -> tuple[dict | None, dict]:
+    from engine.recommend import previews, recommend
+    r = recommend(code, raw, data, ctx)
+    if r:
+        r = {**r, "label": messages.option_label(r["action"], code)}
+    return r, previews(code, raw, data)
+
+
+def group_recommendation(db: DBSession, run_id: int, code: str, decisions: dict, limit: int = 1000) -> dict | None:
+    """Summarise the recommendations for the undecided values in one problem group."""
+    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == run_id, Issue.code == code)
+                      .group_by(Issue.fp).limit(limit)).all()
+    ids = [i for fp, n, i in rows if (code, fp) not in decisions]
+    if not ids:
+        return None
+    counts = {fp: n for fp, n, _ in rows}
+    actions: dict[str, dict] = {}
+    applicable = 0
+    for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))):
+        r, _ = item_advice(code, iss.raw, iss.data, iss.context)
+        if not r:
+            continue
+        a = actions.setdefault(r["action"], {"label": r["label"], "records": 0, "reason": r["reason"],
+                                            "apply_ready": 0, "reasons": set()})
+        a["reasons"].add(r["reason"])
+        a["records"] += counts[iss.fp]
+        if r["apply_ready"]:
+            a["apply_ready"] += counts[iss.fp]
+            applicable += counts[iss.fp]
+    if not actions:
+        return None
+    top = max(actions.items(), key=lambda kv: kv[1]["records"])
+    reason = top[1]["reason"] if len(top[1]["reasons"]) == 1 else "Each contact below shows why."
+    return {"applicable_records": applicable, "single": len(actions) == 1, "action": top[0],
+            "label": top[1]["label"], "reason": reason,
+            "breakdown": [{"label": v["label"], "records": v["records"]} for v in actions.values()]}
 
 
 def review_groups(db: DBSession, run: Run, project_id: int) -> dict:
@@ -101,9 +163,12 @@ def review_groups(db: DBSession, run: Run, project_id: int) -> dict:
         out = {
             "code": code, "title": messages.issue_title(code, g["records"]),
             "description": messages.issue_description(code),
+            "consequence": messages.consequence(code, g["severity"]),
+            "severity": g["severity"],
+            "recommendation": group_recommendation(db, run.id, code, decisions) if g["undecided_records"] else None,
             "records": g["records"], "undecided_records": g["undecided_records"],
             "distinct_values": g["values"], "examples": g["examples"], "options": _option_list(code),
-            "decided": {messages.option_label(a): n for a, n in g["actions"].items()},
+            "decided": {messages.option_label(a, code): n for a, n in g["actions"].items()},
             "needs_decision": g["severity"] == BLOCKER and g["undecided_records"] > 0,
         }
         (blockers if g["severity"] == BLOCKER else warnings).append(out)
@@ -154,24 +219,71 @@ def _summary_counts(run: Run) -> dict:
 
 
 def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: int, page_size: int,
-                 only_undecided: bool) -> dict:
+                 only_undecided: bool = False, status: str = "all", q: str = "") -> dict:
+    """Distinct values for one problem, each with the contact's details, our advice and the current decision."""
     decisions = active_decisions(db, project_id)
-    q = (select(Issue.fp, func.count(), func.min(Issue.raw), func.min(Issue.legacy_id), func.min(Issue.row))
-         .where(Issue.run_id == run_id, Issue.code == code).group_by(Issue.fp).order_by(func.min(Issue.row)))
-    rows = db.execute(q).all()
+    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == run_id, Issue.code == code)
+                      .group_by(Issue.fp).order_by(func.min(Issue.row))).all()
+    if only_undecided:
+        status = "undecided"
+    if status == "undecided":
+        rows = [r for r in rows if (code, r[0]) not in decisions]
+    elif status == "decided":
+        rows = [r for r in rows if (code, r[0]) in decisions]
+    if q.strip():
+        needle = q.strip().casefold()
+        hits = set(db.scalars(select(Issue.fp).where(Issue.run_id == run_id, Issue.code == code,
+                                                     (func.lower(Issue.raw).contains(needle)) |
+                                                     (func.lower(Issue.display_name).contains(needle)) |
+                                                     (func.lower(Issue.legacy_id).contains(needle)))))
+        rows = [r for r in rows if r[0] in hits]
+    total = len(rows)
+    page_rows = rows[(page - 1) * page_size:(page - 1) * page_size + page_size]
+    by_id = {i.id: i for i in db.scalars(select(Issue).where(Issue.id.in_([r[2] for r in page_rows])))} if page_rows else {}
     items = []
-    for fp, n, raw, lid, row in rows:
+    for fp, n, iid in page_rows:
+        iss = by_id[iid]
         d = decisions.get((code, fp))
-        if only_undecided and d:
-            continue
-        items.append({"fingerprint": fp, "value": raw, "records": n, "reference": lid, "row": row,
-                      "decision": ({"action": d["action"], "label": messages.option_label(d["action"]),
+        advice, prev = item_advice(code, iss.raw, iss.data, iss.context)
+        items.append({"fingerprint": fp, "value": iss.raw, "records": n, "reference": iss.legacy_id, "row": iss.row,
+                      "context": iss.context, "recommendation": advice, "previews": prev,
+                      "decision": ({"action": d["action"], "label": messages.option_label(d["action"], code),
                                     "value": d["value"]} if d else None)})
-    total = len(items)
-    start = (page - 1) * page_size
-    return {"items": items[start:start + page_size], "total": total, "page": page, "page_size": page_size,
-            "title": messages.issue_title(code, sum(i["records"] for i in items)),
-            "options": _option_list(code)}
+    all_records = sum(r[1] for r in rows)
+    return {"items": items, "total": total, "page": page, "page_size": page_size,
+            "title": messages.issue_title(code, all_records), "options": _option_list(code),
+            "description": messages.issue_description(code), "consequence": messages.consequence(code, severity(code)),
+            "field_kind": field_kind(code)}
+
+
+def field_kind(code: str) -> str | None:
+    """What sort of input the 'type the correct value' box needs."""
+    if code.startswith("NAME_"):
+        return "name"
+    if code.startswith("DATE_"):
+        return "date"
+    return {"EMAIL_INVALID": "email", "EMAIL_POSSIBLE_TYPO": "email", "PHONE_DAMAGED": "phone",
+            "PHONE_UNRECOGNISED": "phone", "POSTCODE_INVALID": "postcode", "ROLE_UNKNOWN": "role"}.get(code)
+
+
+def left_out(db: DBSession, run: Run, project_id: int, limit: int = 500) -> dict:
+    """Contacts that won't be imported as things stand: left out by choice, or still waiting."""
+    decisions = active_decisions(db, project_id)
+    per_row: dict[int, dict] = {}
+    for iss in db.scalars(select(Issue).where(Issue.run_id == run.id).order_by(Issue.row)):
+        d = decisions.get((iss.code, iss.fp))
+        action = d["action"] if d else (default_option(iss.code) if iss.severity == BLOCKER else None)
+        entry = per_row.setdefault(iss.row, {"row": iss.row, "reference": iss.legacy_id, "name": iss.display_name,
+                                             "state": None, "reason": None, "code": None, "fingerprint": None})
+        if action == "exclude":
+            entry.update(state="left_out", reason=messages.short_title(iss.code), code=iss.code, fingerprint=iss.fp)
+        elif iss.severity == BLOCKER and not action and entry["state"] != "left_out":
+            entry.update(state="waiting", reason=messages.short_title(iss.code), code=iss.code, fingerprint=iss.fp)
+    rows = [e for e in per_row.values() if e["state"]]
+    return {"left_out": [e for e in rows if e["state"] == "left_out"][:limit],
+            "waiting": [e for e in rows if e["state"] == "waiting"][:limit],
+            "counts": {"left_out": sum(e["state"] == "left_out" for e in rows),
+                       "waiting": sum(e["state"] == "waiting" for e in rows)}}
 
 
 def find_records(run_id: int, query: str, limit: int = 20) -> list[dict]:

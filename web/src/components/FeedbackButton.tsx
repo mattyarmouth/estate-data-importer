@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 import { api } from "../api/client";
 import { Alert, Button, Dialog } from "./ui";
 
-export default function FeedbackButton({ recordRef, label = "Something looks wrong" }: { recordRef?: string; label?: string }) {
+export default function FeedbackButton({ recordRef, label = "Something looks wrong", short }: { recordRef?: string; label?: string; short?: string }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -20,8 +20,9 @@ export default function FeedbackButton({ recordRef, label = "Something looks wro
   };
   return (
     <>
-      <button onClick={() => { setOpen(true); setState("idle"); }} className="rounded-lg px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50">
-        {label}
+      <button onClick={() => { setOpen(true); setState("idle"); }} className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-amber-800 hover:bg-amber-50 sm:min-h-0">
+        {/* Phones get a one-word label; the button's name for screen readers stays the same. */}
+        {short ? <><span aria-hidden className="sm:hidden">{short}</span><span className="max-sm:sr-only">{label}</span></> : label}
       </button>
       <Dialog open={open} title="Tell us what looks wrong" onClose={() => setOpen(false)}>
         {state === "sent" ? (

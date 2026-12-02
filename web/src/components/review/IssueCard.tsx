@@ -34,8 +34,8 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
   const border = done ? "border-emerald-200" : info ? "border-slate-200" : "border-amber-300";
   const more = (preview.data?.total ?? 0) - INLINE;
   return (
-    <article className={`rounded-xl border bg-white shadow-sm ${border}`} aria-label={group.title}>
-      <div className="p-5">
+    <article className={`scroll-mt-4 rounded-xl border bg-white shadow-sm ${border}`} aria-label={group.title} data-waiting={!info && waiting > 0 ? "true" : undefined}>
+      <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <h3 className="font-semibold">{done && <span aria-hidden className="mr-1 text-emerald-600">✓</span>}{group.title}</h3>
           {waiting > 0 ? (
@@ -57,7 +57,7 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
               </span>{" "}
               {rec.single && rec.reason}
             </p>
-            <Button disabled={busy} onClick={() => run(() => applyRecommendations({ code: group.code }))}>
+            <Button disabled={busy} className="max-sm:w-full" onClick={() => run(() => applyRecommendations({ code: group.code }))}>
               Apply recommendation{rec.applicable_records > 1 ? ` (${rec.applicable_records.toLocaleString("en-GB")})` : ""}
             </Button>
           </div>
@@ -65,7 +65,7 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
       </div>
 
       {waiting > 0 && (
-        <div className="border-t border-slate-100 px-5 pb-1">
+        <div className="border-t border-slate-100 px-4 pb-1 sm:px-5">
           {preview.isLoading && <div className="py-4"><Spinner /></div>}
           {preview.data && (
             <ul className="divide-y divide-slate-100">
@@ -78,18 +78,18 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
       )}
 
       {((waiting > 0 && group.distinct_values > 1 && bulkOptions.length > 0) || (waiting > 0 && more > 0) || group.records - waiting > 0) && (
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-5 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
         {waiting > 0 && group.distinct_values > 1 && bulkOptions.length > 0 && (
           <>
-            <span className="text-sm text-slate-600">All {waiting.toLocaleString("en-GB")} waiting:</span>
+            <span className="text-sm text-slate-600 max-sm:w-full">All {waiting.toLocaleString("en-GB")} waiting:</span>
             {bulkOptions.map((o) => (
-              <Button key={o.id} variant="secondary" disabled={busy} onClick={() => run(() => decide({ code: group.code, action: o.id, all_undecided: true }))}>
+              <Button key={o.id} variant="secondary" className="max-sm:w-full" disabled={busy} onClick={() => run(() => decide({ code: group.code, action: o.id, all_undecided: true }))}>
                 {o.label} – all
               </Button>
             ))}
           </>
         )}
-        <span className="grow" />
+        <span className="grow max-sm:hidden" />
         {waiting > 0 && more > 0 && (
           <Button variant="ghost" onClick={() => setOpen("undecided")}>Review all {waiting.toLocaleString("en-GB")}</Button>
         )}
@@ -98,7 +98,7 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
         )}
       </div>
       )}
-      {error && <p role="alert" className="px-5 pb-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="px-4 pb-3 sm:px-5 text-sm text-red-700">{error}</p>}
       <ReviewDialog open={!!open} onClose={() => setOpen(null)} code={group.code} title={group.title} startTab={open ?? "undecided"} />
     </article>
   );

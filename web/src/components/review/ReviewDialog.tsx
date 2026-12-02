@@ -39,35 +39,37 @@ export function ReviewDialog({ open, onClose, code, title, startTab = "undecided
     <Dialog open={open} onClose={onClose} title={title} wide>
       {d && <p className="-mt-2 mb-4 text-sm text-slate-600">{d.description} {d.consequence}</p>}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Show" className="flex gap-1 rounded-lg bg-slate-100 p-1">
+        <div role="tablist" aria-label="Show" className="flex w-full gap-1 rounded-lg bg-slate-100 p-1 sm:w-auto">
           {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setPage(1); setSelected(new Set()); }}
-              className={`rounded-md px-3 py-1.5 text-sm font-semibold ${tab === id ? "bg-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{label}</button>
+              className={`min-h-10 flex-1 rounded-md px-3 py-1.5 text-sm font-semibold sm:min-h-0 sm:flex-none ${tab === id ? "bg-white shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{label}</button>
           ))}
         </div>
-        <form onSubmit={(e) => { e.preventDefault(); setSearch(q); setPage(1); }} className="flex gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); setSearch(q); setPage(1); }} className="flex w-full gap-2 sm:w-auto">
           <label htmlFor="review-search" className="sr-only">Search by value, name or reference</label>
-          <input id="review-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search value, name or reference"
-            className="w-64 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+          <input id="review-search" type="search" enterKeyHint="search" autoCapitalize="none" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search value, name or reference"
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm sm:w-64 sm:flex-none" />
           <Button type="submit" variant="secondary">Search</Button>
         </form>
       </div>
+      {/* Selection bar. Desktop: pinned to the top of the list. Phone: pinned to the bottom of the screen, within thumb reach. */}
       {tab !== "decided" && d && d.items.length > 0 && (
-        <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
-          <label className="flex items-center gap-2 px-1 text-sm">
-            <input type="checkbox" className="h-4 w-4" checked={allOnPage}
+        <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm max-sm:top-auto max-sm:bottom-0 max-sm:order-last max-sm:-mx-4 max-sm:mb-0 max-sm:mt-3 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-4 max-sm:pb-safe max-sm:shadow-[0_-4px_12px_rgba(15,23,42,0.08)]">
+          <label className="flex min-h-11 items-center gap-2 px-1 text-sm sm:min-h-0">
+            <input type="checkbox" className="h-5 w-5 sm:h-4 sm:w-4" checked={allOnPage}
               onChange={(e) => setSelected((s) => { const n = new Set(s); pageFps.forEach((f) => (e.target.checked ? n.add(f) : n.delete(f))); return n; })} />
             Select all on this page
           </label>
           <span className="text-sm text-slate-600">{selected.size} selected</span>
+          {/* Phones: one row you can swipe sideways, so the bar never covers half the screen. */}
           {selected.size > 0 && (
-            <>
-              <Button disabled={busy} onClick={() => bulk(() => applyRecommendations({ code, fingerprints: [...selected] }))}>Apply our recommendation – selected</Button>
+            <div className="flex gap-2 max-sm:-mx-4 max-sm:w-[calc(100%+2rem)] max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1">
+              <Button disabled={busy} className="shrink-0" onClick={() => bulk(() => applyRecommendations({ code, fingerprints: [...selected] }))}>Apply our recommendation – selected</Button>
               {choices.map((o) => (
-                <Button key={o.id} variant="secondary" disabled={busy}
+                <Button key={o.id} variant="secondary" disabled={busy} className="shrink-0"
                   onClick={() => bulk(() => decide({ code, action: o.id, fingerprints: [...selected] }))}>{o.label} – selected</Button>
               ))}
-            </>
+            </div>
           )}
         </div>
       )}

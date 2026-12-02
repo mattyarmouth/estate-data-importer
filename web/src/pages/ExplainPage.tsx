@@ -25,14 +25,14 @@ export default function ExplainPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to={`/projects/${projectId}`} className="text-sm font-semibold text-brand-700 hover:underline">← Back to the project</Link>
+        <Link to={`/projects/${projectId}`} className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline sm:my-0 sm:min-h-0">← Back to the project</Link>
         <h1 className="mt-1 text-2xl font-bold">Find a record</h1>
         <p className="text-slate-600">See exactly where a contact came from and everything that happened to it.</p>
       </div>
       <form onSubmit={search} className="flex flex-wrap items-end gap-2">
         <div className="grow">
           <label htmlFor="q" className="mb-1 block text-sm font-medium">Name, reference, email or postcode</label>
-          <input id="q" value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="e.g. C-000204 or Smith" />
+          <input id="q" type="search" enterKeyHint="search" autoCapitalize="none" value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2" placeholder="e.g. C-000204 or Smith" />
         </div>
         <Button type="submit" disabled={text.trim().length < 2}>Search</Button>
       </form>

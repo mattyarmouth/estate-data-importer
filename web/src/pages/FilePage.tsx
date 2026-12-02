@@ -30,8 +30,8 @@ export default function FilePage() {
 
   return (
     <div>
-      <Link to={`/projects/${f.project_id}`} className="text-sm font-semibold text-brand-700 hover:underline">← {f.project_name}</Link>
-      <h1 className="mb-4 mt-1 text-2xl font-bold break-all">{f.name}</h1>
+      <Link to={`/projects/${f.project_id}`} className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline sm:my-0 sm:min-h-0">← {f.project_name}</Link>
+      <h1 className="mb-4 mt-1 text-xl font-bold [overflow-wrap:anywhere] sm:text-2xl">{f.name}</h1>
       {status !== "failed" && <Steps current={stepIndex(status)} />}
       {f.warnings.length > 0 && ["mapping", "questions"].includes(status) && (
         <div className="mb-6"><Alert kind="warning" title="Things we noticed about this file">

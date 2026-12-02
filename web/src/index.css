@@ -12,3 +12,13 @@
 html { background: #f7f8fa; color: #1f2937; }
 body { margin: 0; }
 :focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+
+/* ---- Phones and tablets ------------------------------------------------ */
+/* Taps act straight away (no double-tap zoom delay) and don't flash grey. */
+button, a, label, select, summary, [role="tab"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+/* iPhones zoom the whole page into any field with text under 16px. Keep fields at 16px on small screens. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea { font-size: 16px; }
+}
+/* Room for the iPhone home bar under anything pinned to the bottom of the screen. */
+@utility pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }

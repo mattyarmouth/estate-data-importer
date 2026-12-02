@@ -4,8 +4,12 @@ import { Dialog, ProgressBar, Steps, plural, stepIndex } from "./ui";
 
 test("steps mark completed and current steps accessibly", () => {
   render(<Steps current={stepIndex("review")} />);
-  expect(screen.getByText("Review").closest("li")).toHaveAttribute("aria-current", "step");
+  const items = screen.getAllByRole("listitem");
+  expect(items).toHaveLength(6);
+  expect(items.find((li) => li.getAttribute("aria-current") === "step")).toHaveTextContent("Review");
   expect(screen.getAllByText("(done)")).toHaveLength(4);
+  // the one-line phone version is hidden from screen readers, so steps are never announced twice
+  expect(screen.getByText(/Step 5 of 6/).closest("[aria-hidden]")).not.toBeNull();
 });
 
 test("progress bar reports percentage", () => {

@@ -42,23 +42,24 @@ export default function MappingStep({ fileId, onDone, onCancel }: { fileId: numb
       <p className="mb-4 mt-1 text-slate-600">
         Tell us what each column in the customer's file contains. We've made suggestions from the column names and the data – check them, and change any that are wrong.
       </p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 text-slate-600">
+      <div className="sm:overflow-x-auto">
+        {/* On a phone each row becomes a card: column name, examples, then the choice full width. */}
+        <table className="w-full text-left text-sm max-sm:block">
+          <thead className="border-b border-slate-200 text-slate-600 max-sm:sr-only">
             <tr><th className="py-2 pr-4">Column in their file</th><th className="py-2 pr-4">Example values</th><th className="py-2">This column contains…</th></tr>
           </thead>
-          <tbody>
+          <tbody className="max-sm:block max-sm:space-y-3">
             {d.columns.map((c) => (
-              <tr key={c.name} className="border-b border-slate-100 align-top">
-                <td className="py-3 pr-4 font-medium">{c.name}
-                  <div className="mt-1 flex items-center gap-2 text-xs font-normal text-slate-600">
+              <tr key={c.name} className="border-b border-slate-100 align-top max-sm:block max-sm:rounded-lg max-sm:border max-sm:border-slate-200 max-sm:p-3">
+                <td className="py-3 pr-4 font-medium max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 max-sm:p-0">{c.name}
+                  <div className="mt-1 flex shrink-0 max-sm:mt-0 items-center gap-2 text-xs font-normal text-slate-600">
                     <span className="block h-1.5 w-20 overflow-hidden rounded-full" style={{ background: "#cce3fd" }} aria-hidden>
                       <span className="block h-full rounded-full" style={{ width: `${d.rows ? (c.filled / d.rows) * 100 : 0}%`, background: "#257de0" }} />
                     </span>
                     {d.rows ? Math.round((c.filled / d.rows) * 100) : 0}% filled in
                   </div></td>
-                <td className="py-3 pr-4 text-slate-700"><div className="max-w-xs space-y-0.5">{c.samples.slice(0, 3).map((s, i) => <div key={i} className="truncate">{s}</div>)}{c.samples.length === 0 && <span className="text-slate-400">(empty)</span>}</div></td>
-                <td className="py-3">
+                <td className="py-3 pr-4 text-slate-700 max-sm:block max-sm:px-0 max-sm:py-2"><div className="max-w-xs space-y-0.5 max-sm:flex max-sm:max-w-none max-sm:flex-wrap max-sm:gap-x-3 max-sm:space-y-0 max-sm:text-slate-600">{c.samples.slice(0, 3).map((s, i) => <div key={i} className="truncate max-sm:max-w-[45%]">{s}</div>)}{c.samples.length === 0 && <span className="text-slate-400">(empty)</span>}</div></td>
+                <td className="py-3 max-sm:block max-sm:p-0">
                   <label className="sr-only" htmlFor={`map-${c.name}`}>What the column {c.name} contains</label>
                   <select id={`map-${c.name}`} value={mapping[c.name] || "ignore"} onChange={(e) => setMapping({ ...mapping, [c.name]: e.target.value })}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">

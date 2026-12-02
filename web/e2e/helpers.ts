@@ -42,7 +42,7 @@ export async function uploadFile(page: Page, fixture: string) {
 export async function checkScreen(page: Page) {
   const results = await new AxeBuilder({ page }).analyze();
   const serious = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-  expect(serious.map((v) => `${v.id}: ${v.help}`), "accessibility violations").toEqual([]);
+  expect(serious.map((v) => `${v.id}: ${v.help} – ${v.nodes.slice(0, 3).map((n) => n.target.join(" ") + " " + (n.failureSummary || "").split("\n").slice(-1)[0]).join(" | ")}`), "accessibility violations").toEqual([]);
   const text = await page.locator("body").innerText();
   expect(text, "issue codes visible to users").not.toMatch(/\b[A-Z]{3,}(?:_[A-Z]+)+\b/);
   expect(text, "rule ids visible to users").not.toMatch(/[A-Z]+\.[A-Z_]+@\d/);

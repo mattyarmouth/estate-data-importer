@@ -18,9 +18,12 @@ export default defineConfig({
   },
   projects: [
     { name: "setup", testMatch: /auth\.setup\.ts/ },
-    { name: "chromium", use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash/ },
-    { name: "firefox", use: { ...devices["Desktop Firefox"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash/ },
-    { name: "webkit", use: { ...devices["Desktop Safari"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash|mobile/ },
+    { name: "firefox", use: { ...devices["Desktop Firefox"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash|mobile/ },
+    { name: "webkit", use: { ...devices["Desktop Safari"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testIgnore: /visual|crash|mobile/ },
+    // phones: a touch Android screen (Chromium) and an iPhone (WebKit)
+    { name: "mobile", use: { ...devices["Pixel 7"], reducedMotion: "reduce", storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testMatch: /mobile/ },
+    { name: "mobile-safari", use: { ...devices["iPhone 13"], reducedMotion: "reduce", storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testMatch: /mobile/ },
     // slower / environment-sensitive suites: run nightly
     { name: "nightly", use: { ...devices["Desktop Chrome"], storageState: "e2e/.auth/user.json" }, dependencies: ["setup"], testMatch: /visual|crash/ },
   ],

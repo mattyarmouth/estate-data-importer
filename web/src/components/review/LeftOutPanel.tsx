@@ -24,7 +24,7 @@ export function LeftOutPanel() {
         <div role="tablist" aria-label="Not being imported" className="flex gap-1 border-b border-slate-200 px-4 pt-3">
           {([["left_out", `Left out (${d.counts.left_out})`], ["waiting", `Waiting for a decision (${d.counts.waiting})`]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold ${tab === id ? "border-brand-600 text-brand-800" : "border-transparent text-slate-600 hover:text-slate-900"}`}>{label}</button>
+              className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-sm font-semibold sm:min-h-0 ${tab === id ? "border-brand-600 text-brand-800" : "border-transparent text-slate-600 hover:text-slate-900"}`}>{label}</button>
           ))}
         </div>
         {rows.length === 0 ? <p className="p-4 text-sm text-slate-600">Nobody here.</p> : (

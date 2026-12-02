@@ -73,15 +73,15 @@ export function ReviewProvider({ runId, children }: { runId: number; children: R
           <Button onClick={async () => { const c = confirm!; setConfirm(null); c.resolve(await c.run()); }}>Yes, apply it</Button>
         </div>
       </Dialog>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-50 flex justify-center px-4 sm:bottom-6">
         {toast && (
-          <div key={toast.id} role="status" className="pointer-events-auto flex items-center gap-4 rounded-xl bg-slate-900 px-5 py-3 text-sm text-white shadow-2xl">
-            <span><span aria-hidden className="mr-2 text-emerald-400">✓</span>{toast.message}</span>
+          <div key={toast.id} role="status" className="pointer-events-auto flex items-center gap-2 rounded-xl bg-slate-900 py-1 pl-4 pr-1 text-sm text-white shadow-2xl sm:gap-4 sm:py-3 sm:pl-5 sm:pr-3">
+            <span className="py-2"><span aria-hidden className="mr-2 text-emerald-400">✓</span>{toast.message}</span>
             {toast.groupId && (
               <button onClick={() => { const g = toast.groupId!; setToast(null); value.undo(g); }}
-                className="rounded-md px-2 py-1 font-semibold text-amber-300 hover:bg-white/10">Undo</button>
+                className="min-h-11 shrink-0 rounded-md px-3 py-1 font-semibold text-amber-300 hover:bg-white/10 sm:min-h-0 sm:px-2">Undo</button>
             )}
-            <button onClick={() => setToast(null)} aria-label="Dismiss" className="rounded-md px-1 text-slate-300 hover:bg-white/10">✕</button>
+            <button onClick={() => setToast(null)} aria-label="Dismiss" className="grid h-11 w-11 shrink-0 place-items-center rounded-md text-slate-300 hover:bg-white/10 sm:h-auto sm:w-auto sm:px-1">✕</button>
           </div>
         )}
       </div>

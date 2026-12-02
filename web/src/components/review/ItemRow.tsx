@@ -47,7 +47,7 @@ function ValueEditor({ kind, initial, onSave, onCancel, label }: {
     <form onSubmit={submit} className="mt-3 rounded-lg bg-slate-50 p-3">
       <label htmlFor={id} className="mb-1 block text-sm font-medium">{kind === "name" ? "Correct name" : label}</label>
       <div className="flex flex-wrap items-start gap-2">
-        <div className="min-w-[14rem] grow">
+        <div className="w-full min-w-0 sm:w-auto sm:min-w-[14rem] sm:grow">
           {kind === "role" ? (
             <select id={id} value={value} onChange={(e) => setValue(e.target.value)} className={`${inputCls} bg-white`}>
               <option value="">Choose…</option>
@@ -94,7 +94,7 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
     <li className={`py-4 ${item.decision ? "opacity-90" : ""}`}>
       <div className="flex gap-3">
         {selectable && (
-          <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={!!selected} onChange={(e) => onSelect?.(e.target.checked)}
+          <input type="checkbox" className="mt-1 h-5 w-5 shrink-0 sm:h-4 sm:w-4" checked={!!selected} onChange={(e) => onSelect?.(e.target.checked)}
             aria-label={`Select ${item.value || "this item"}`} />
         )}
         <div className="min-w-0 flex-1 space-y-2">
@@ -120,21 +120,21 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
           <div className="flex flex-wrap gap-2">
             {item.decision ? (
               <>
-                <Button variant="secondary" disabled={busy} onClick={async () => { setBusy(true); const r = await bringBack(code, [item.fingerprint]); setBusy(false); if (!r.ok) setError(r.error); }}>
+                <Button variant="secondary" className="max-sm:w-full" disabled={busy} onClick={async () => { setBusy(true); const r = await bringBack(code, [item.fingerprint]); setBusy(false); if (!r.ok) setError(r.error); }}>
                   Change this decision
                 </Button>
               </>
             ) : (
               <>
                 {rec && recIsEdit && rec.value && (
-                  <Button disabled={busy} onClick={() => act(rec.action, rec.value!)}>Use “{kind === "date" ? ukDate(rec.value) : rec.value}”</Button>
+                  <Button disabled={busy} className="max-sm:w-full" onClick={() => act(rec.action, rec.value!)}>Use “{kind === "date" ? ukDate(rec.value) : rec.value}”</Button>
                 )}
                 {choices.map((o) => {
                   const preview = item.previews[o.id];
                   const isRec = rec?.action === o.id;
                   return (
                     <Button key={o.id} variant={isRec ? "primary" : "secondary"} disabled={busy} onClick={() => act(o.id)}
-                      className="flex-col !items-start !gap-0 text-left">
+                      className="flex-col !items-start !gap-0 text-left max-sm:w-full">
                       <span>{o.label}</span>
                       {preview && <span className={`text-xs font-normal ${isRec ? "text-white/85" : "text-slate-600"}`}>→ {preview}</span>}
                     </Button>

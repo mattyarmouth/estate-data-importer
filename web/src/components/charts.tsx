@@ -43,6 +43,8 @@ function useTooltip() {
     onFocus: (e: React.FocusEvent<HTMLElement>) => show(e.currentTarget, value, label),
     onMouseLeave: () => setTip(null),
     onBlur: () => setTip(null),
+    // Touch screens have no hover: a tap shows the tooltip and a second tap hides it.
+    onClick: (e: React.MouseEvent<HTMLElement>) => { if (tip?.label === label) setTip(null); else show(e.currentTarget, value, label); },
   });
   const node = tip && (
     <div role="presentation" className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-black/10 bg-white px-3 py-2 text-xs shadow-lg"
@@ -60,11 +62,11 @@ export function StatTile({ label, value, sub, icon, tone }: {
 }) {
   const ring = tone === "warning" ? "border-amber-300" : tone === "good" ? "border-emerald-200" : "border-slate-200";
   return (
-    <div className={`relative rounded-xl border bg-white p-4 shadow-sm ${ring}`}>
-      {icon && <span aria-hidden className="absolute right-4 top-4 text-slate-400">{icon}</span>}
+    <div className={`relative rounded-xl border bg-white p-3 shadow-sm sm:p-4 ${ring}`}>
+      {icon && <span aria-hidden className="absolute right-3 top-3 text-slate-400 sm:right-4 sm:top-4">{icon}</span>}
       <p className="pr-6 text-sm text-slate-600">{label}</p>
-      <p className="mt-1 text-3xl font-bold text-slate-900">{typeof value === "number" ? fmt(value) : value}</p>
-      {sub && <div className="mt-1 text-sm text-slate-600">{sub}</div>}
+      <p className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">{typeof value === "number" ? fmt(value) : value}</p>
+      {sub && <div className="mt-1 text-xs text-slate-600 sm:text-sm">{sub}</div>}
     </div>
   );
 }

@@ -22,19 +22,19 @@ function Layout({ children, email }: { children: React.ReactNode; email: string 
     <div className="min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 text-lg font-bold text-brand-800">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:py-3">
+          <Link to="/" className="flex min-h-11 items-center gap-2 text-lg font-bold text-brand-800">
             <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white">⇪</span>
             Data Importer
           </Link>
-          <div className="flex items-center gap-2 text-sm">
-            <FeedbackButton />
+          <div className="flex items-center gap-1 text-sm sm:gap-2">
+            <FeedbackButton short="Report" />
             <span className="hidden text-slate-600 sm:inline">{email}</span>
-            <button onClick={signOut} className="rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100">Sign out</button>
+            <button onClick={signOut} className="min-h-11 rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-0">Sign out</button>
           </div>
         </div>
       </header>
-      <main id="main" className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+      <main id="main" className="mx-auto max-w-6xl px-4 py-5 sm:py-8">{children}</main>
     </div>
   );
 }

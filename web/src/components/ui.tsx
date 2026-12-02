@@ -9,14 +9,14 @@ export function Button({ children, variant = "primary", className = "", ...props
     danger: "bg-red-700 text-white hover:bg-red-800",
   }[variant];
   return (
-    <button className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${styles} ${className}`} {...props}>
+    <button className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm sm:min-h-0 font-semibold motion-safe:transition-colors disabled:cursor-not-allowed ${styles} ${className}`} {...props}>
       {children}
     </button>
   );
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-xl border border-slate-200 bg-white p-6 shadow-sm ${className}`}>{children}</section>;
+  return <section className={`rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 ${className}`}>{children}</section>;
 }
 
 export function Alert({ kind = "info", children, title }: { kind?: "info" | "warning" | "error" | "success"; children: ReactNode; title?: string }) {
@@ -71,12 +71,13 @@ export function Dialog({ open, title, onClose, children, wide = false }: { open:
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 pt-16" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-slate-900/40 sm:p-4 sm:pt-16" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      {/* On a phone the dialog fills the screen like a native sheet; on bigger screens it floats. */}
       <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby={id}
-        className={`w-full ${wide ? "max-w-4xl" : "max-w-lg"} rounded-xl bg-white p-6 shadow-xl outline-none`}>
-        <div className="mb-4 flex items-start justify-between gap-4">
+        className={`flex min-h-full w-full flex-col bg-white px-4 pb-safe shadow-xl outline-none sm:min-h-0 sm:rounded-xl sm:p-6 ${wide ? "sm:max-w-4xl" : "sm:max-w-lg"}`}>
+        <div className="sticky top-0 z-20 -mx-4 mb-4 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-2 sm:static sm:mx-0 sm:items-start sm:border-0 sm:p-0">
           <h2 id={id} className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} className="rounded p-1 text-slate-500 hover:bg-slate-100" aria-label="Close">✕</button>
+          <button onClick={onClose} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 sm:h-8 sm:w-8" aria-label="Close">✕</button>
         </div>
         {children}
       </div>
@@ -91,7 +92,15 @@ export function stepIndex(status: string): number {
 export function Steps({ current }: { current: number }) {
   return (
     <nav aria-label="Progress" className="mb-6">
-      <ol className="flex flex-wrap gap-2 text-sm">
+      {/* Phones: one line and a thin bar instead of six pills over two rows. */}
+      <div className="sm:hidden" aria-hidden>
+        <p className="text-sm text-slate-600">Step {current + 1} of {STEPS.length}: <span className="font-semibold text-slate-900">{STEPS[current]}</span>
+          {current < STEPS.length - 1 && <span> · next: {STEPS[current + 1]}</span>}</p>
+        <div className="mt-2 flex gap-1">
+          {STEPS.map((s, i) => <span key={s} className={`h-1.5 flex-1 rounded-full ${i <= current ? "bg-brand-600" : "bg-slate-200"}`} />)}
+        </div>
+      </div>
+      <ol className="flex flex-wrap gap-2 text-sm max-sm:sr-only">
         {STEPS.map((s, i) => (
           <li key={s} aria-current={i === current ? "step" : undefined}
             className={`flex items-center gap-2 rounded-full px-3 py-1 ${i < current ? "bg-brand-100 text-brand-800" : i === current ? "bg-brand-600 font-semibold text-white" : "bg-slate-100 text-slate-600"}`}>

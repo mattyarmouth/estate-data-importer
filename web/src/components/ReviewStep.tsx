@@ -10,6 +10,7 @@ import { LeftOutPanel } from "./review/LeftOutPanel";
 type MappingInfo = { columns: { name: string; filled: number }[]; targets: { id: string; label: string }[]; mapping: Record<string, string>; rows: number };
 
 function Overview({ r, fileId }: { r: Review; fileId: number }) {
+  const [charts, setCharts] = useState(false);
   const mapping = useQuery({ queryKey: ["mapping", fileId], queryFn: () => api<MappingInfo>(`/files/${fileId}/mapping`) });
   const h = r.health;
   const ready = h.ready + h.with_note;
@@ -21,7 +22,7 @@ function Overview({ r, fileId }: { r: Review; fileId: number }) {
   return (
     <section aria-labelledby="overview" className="space-y-4">
       <h2 id="overview" className="sr-only">Overview</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatTile label="Contacts in the file" value={h.total} icon={Icon.people} />
         <StatTile label="Ready to import" value={ready} tone="good" icon={Icon.check}
           sub={`${h.total ? Math.round((ready / h.total) * 1000) / 10 : 0}% of the file`} />
@@ -29,7 +30,12 @@ function Overview({ r, fileId }: { r: Review; fileId: number }) {
           sub={h.waiting ? "Won't be imported until decided" : "All decided"} />
         <StatTile label="Tidy-ups made for you" value={fixes} icon={Icon.sparkle} sub="Automatic, safe changes" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-5">
+      {/* On a phone the two charts are folded away so the decisions are near the top. */}
+      <button type="button" onClick={() => setCharts(!charts)} aria-expanded={charts} aria-controls="overview-charts"
+        className="flex min-h-11 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 sm:hidden">
+        {charts ? "Hide the charts" : "Show the charts"}<span aria-hidden>{charts ? "▴" : "▾"}</span>
+      </button>
+      <div id="overview-charts" className={`${charts ? "grid" : "hidden"} gap-4 sm:grid lg:grid-cols-5`}>
         <Card className="lg:col-span-3">
           <h3 className="font-semibold">Where every contact stands</h3>
           <p className="mb-4 mt-1 text-sm text-slate-600">"With a note" means something we couldn't use was kept in the contact's notes instead of being lost.</p>
@@ -82,8 +88,36 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
   const doneGroups = r.needs_decision.filter((g) => g.undecided_records === 0);
   const infoWaiting = r.for_information.filter((g) => g.undecided_records > 0);
   const infoDone = r.for_information.filter((g) => g.undecided_records === 0);
+  const askOrExport = () => (r.waiting_records ? setExportConfirm(true) : startExport());
+  const nextToDecide = () => {
+    const el = document.querySelector<HTMLElement>('article[data-waiting="true"]');
+    if (!el) return;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+    el.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+  };
+  const decided = r.decisions.decided, toDecide = r.decisions.total;
   return (
-    <div className="space-y-8">
+    <>
+      {/* Phones: progress and the next step stay pinned to the bottom of the screen, within thumb reach. */}
+      <div role="region" aria-label="Your progress" className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-4 pt-3 pb-safe shadow-[0_-4px_12px_rgba(15,23,42,0.08)] backdrop-blur sm:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">
+              {waitingGroups.length ? `${plural(r.health.waiting, "contact", "contacts")} waiting` : "Everything decided"}
+            </p>
+            {toDecide > 0 && (
+              <div className="mt-1 flex items-center gap-2 text-xs text-slate-600">
+                <span className="block h-1.5 flex-1 overflow-hidden rounded-full" style={{ background: "#cce3fd" }} aria-hidden>
+                  <span className="block h-full rounded-full" style={{ width: `${(decided / toDecide) * 100}%`, background: decided === toDecide ? "#0aac23" : "#257de0" }} />
+                </span>
+                {decided.toLocaleString("en-GB")} of {toDecide.toLocaleString("en-GB")} decided
+              </div>
+            )}
+          </div>
+          {waitingGroups.length ? <Button onClick={nextToDecide}>Next to decide ↓</Button> : <Button onClick={askOrExport}>Create files</Button>}
+        </div>
+      </div>
+    <div className="space-y-8 max-sm:space-y-6 max-sm:pb-24">
       <Overview r={r} fileId={fileId} />
 
       {recommendable > 0 && (
@@ -92,7 +126,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
             <h2 className="text-lg font-semibold text-sky-950">We have a recommendation for {plural(recommendable, "contact", "contacts")}</h2>
             <p className="text-sm text-sky-900">Each one says why. You can apply them all at once, or one by one below – and undo any of them.</p>
           </div>
-          <Button onClick={applyAll} disabled={busy}>Apply all our recommendations ({recommendable.toLocaleString("en-GB")})</Button>
+          <Button onClick={applyAll} disabled={busy} className="max-sm:w-full">Apply all our recommendations ({recommendable.toLocaleString("en-GB")})</Button>
           {applyError && <p role="alert" className="w-full text-sm text-red-700">{applyError}</p>}
         </Card>
       )}
@@ -140,7 +174,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
           <h2 id="recent" className="mb-3 text-lg font-semibold">Your recent decisions</h2>
           <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
             {groups.data.slice(0, 8).map((g) => (
-              <li key={g.group_id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+              <li key={g.group_id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm sm:gap-4 sm:py-3">
                 <span><strong>{g.choice}</strong> · {g.title} ({plural(g.records, "contact", "contacts")})</span>
                 <Button variant="ghost" onClick={() => undo(g.group_id)}>Undo</Button>
               </li>
@@ -154,7 +188,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
           <h2 className="text-lg font-semibold">Create the import files</h2>
           <p className="text-sm text-slate-700">{r.waiting_records ? `${plural(r.waiting_records, "contact still needs", "contacts still need")} a decision and won't be included yet.` : "Everything has been checked."}</p>
         </div>
-        <Button onClick={() => (r.waiting_records ? setExportConfirm(true) : startExport())}>Create import files</Button>
+        <Button className="max-sm:w-full" onClick={askOrExport}>Create import files</Button>
         {exportError && <div className="w-full"><Alert kind="error">{exportError}</Alert></div>}
       </Card>
       <Dialog open={exportConfirm} title="Some contacts still need a decision" onClose={() => setExportConfirm(false)}>
@@ -165,5 +199,6 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
         </div>
       </Dialog>
     </div>
+    </>
   );
 }

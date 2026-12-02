@@ -56,22 +56,22 @@ export default function ProjectPage() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link to="/" className="text-sm font-semibold text-brand-700 hover:underline">← All projects</Link>
+          <Link to="/" className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline sm:my-0 sm:min-h-0">← All projects</Link>
           <h1 className="mt-1 text-2xl font-bold">{p.name}</h1>
           {p.source_system && <p className="text-slate-600">Old system: {p.source_system}</p>}
         </div>
-        <Link to={`/projects/${p.id}/explain`} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50">Find a record</Link>
+        <Link to={`/projects/${p.id}/explain`} className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50 sm:min-h-0">Find a record</Link>
       </div>
 
       <Card>
         <h2 className="mb-1 text-lg font-semibold">Upload a contacts file</h2>
         <p className="mb-4 text-sm text-slate-600">CSV or Excel (.xlsx). Ask the customer for an export straight from their old system – files opened and saved in Excel can lose phone numbers.</p>
         <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
-          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-10 text-center ${drag ? "border-brand-600 bg-brand-50" : "border-slate-300"}`}>
-          <p className="text-slate-700">Drag the file here, or</p>
+          className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center sm:p-10 ${drag ? "border-brand-600 bg-brand-50" : "border-slate-300"}`}>
+          <p className="text-slate-700 max-sm:hidden">Drag the file here, or</p>
           <input ref={input} id="file-input" type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm" className="sr-only"
             onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-          <Button onClick={() => input.current?.click()} disabled={uploading}>{uploading ? "Uploading…" : "Choose a file"}</Button>
+          <Button onClick={() => input.current?.click()} disabled={uploading} className="max-sm:w-full">{uploading ? "Uploading…" : "Choose a file"}</Button>
           <label htmlFor="file-input" className="sr-only">Choose a contacts file to upload</label>
         </div>
         {error && <div className="mt-4"><Alert kind="error">{error}</Alert></div>}

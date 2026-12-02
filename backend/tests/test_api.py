@@ -156,6 +156,10 @@ def test_full_contacts_workflow(client):
     assert client.post(f"/api/decision-groups/{g}/undo", headers=H).status_code == 200
     rev = client.get(f"/api/runs/{rid}/issues").json()
     assert rev["waiting_records"] == 2  # executors (undone) + titles-only
+    h = rev["health"]
+    assert h["waiting"] == 2 and h["left_out"] == 4 and h["total"] == 1000
+    assert h["ready"] + h["with_note"] + h["waiting"] + h["left_out"] == 1000 and h["with_note"] > 0
+    assert rev["decisions"] == {"total": 10, "decided": 8}
     assert any(dg["title"] for dg in client.get(f"/api/runs/{rid}/decision-groups").json())
     assert decide(code="NAME_JUNK", action="surname_first", all_undecided=True).status_code == 422
 

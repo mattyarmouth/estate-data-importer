@@ -110,10 +110,42 @@ def review_groups(db: DBSession, run: Run, project_id: int) -> dict:
     blockers.sort(key=lambda g: (-g["undecided_records"], g["code"]))
     warnings.sort(key=lambda g: (-g["records"], g["code"]))
     waiting = sum(g["undecided_records"] for g in blockers)
+    health = record_health(db, run, decisions)
     changes = [{"text": messages.change_label(rule), "count": n}
                for rule, n in sorted((run.summary or {}).get("changes_by_rule", {}).items(), key=lambda x: -x[1])]
     return {"needs_decision": blockers, "for_information": warnings, "waiting_records": waiting,
-            "changes": changes, "summary": _summary_counts(run)}
+            "changes": changes, "summary": _summary_counts(run), "health": health,
+            "decisions": {"total": sum(g["records"] for g in blockers),
+                          "decided": sum(g["records"] - g["undecided_records"] for g in blockers)}}
+
+
+def record_health(db: DBSession, run: Run, decisions: dict) -> dict:
+    """Per-contact outcome as things stand: ready, imported with a note, waiting for a decision, left out."""
+    rows: dict[int, list] = {}
+    for row, code, fp, sev in db.execute(select(Issue.row, Issue.code, Issue.fp, Issue.severity)
+                                         .where(Issue.run_id == run.id)):
+        rows.setdefault(row, []).append((code, fp, sev))
+    waiting = left_out = with_note = 0
+    for issues in rows.values():
+        excluded = blocked = noted = False
+        for code, fp, sev in issues:
+            d = decisions.get((code, fp))
+            action = d["action"] if d else (default_option(code) if sev == BLOCKER else None)
+            if action == "exclude":
+                excluded = True
+            elif sev == BLOCKER and not action:
+                blocked = True
+            elif sev != BLOCKER:
+                noted = True
+        if excluded:
+            left_out += 1
+        elif blocked:
+            waiting += 1
+        elif noted:
+            with_note += 1
+    total = (run.summary or {}).get("total_rows", 0)
+    return {"ready": total - waiting - left_out - with_note, "with_note": with_note, "waiting": waiting,
+            "left_out": left_out, "total": total}
 
 
 def _summary_counts(run: Run) -> dict:

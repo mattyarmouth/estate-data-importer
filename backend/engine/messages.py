@@ -140,10 +140,28 @@ def issue_description(code: str) -> str:
     return ISSUE_TEXT.get(code, ("", ""))[1]
 
 
+REASON_TEXT: dict[str, str] = {
+    "NAME_MISSING": "No name",
+    "NAME_JUNK": "Not a real name (like 'Occupier' or 'TBC')",
+    "NAME_TITLES_ONLY": "A title but no name",
+    "NAME_ORDER_UNCLEAR": "Couldn't tell the first name from the surname",
+    "NAME_EXECUTORS": "Executors or a deceased person's estate",
+    "NAME_POSSIBLE_ORGANISATION": "Might be a company rather than a person",
+    "NAME_SINGLE_WORD": "The name is a single word",
+    "NAME_TOO_MANY_PEOPLE": "More than two people on one contact",
+    "NAME_UNPARSED": "Name in an unusual format",
+    "NOTES_CARD_NUMBER": "Notes contain a payment card number",
+    "VALUE_TOO_LONG": "A value is too long for the import",
+    "ENGINE_ERROR": "Couldn't be processed",
+}
+
+
 def short_title(code: str) -> str:
-    """Title without a count - used in 'not imported' reasons."""
+    """A short label without a count - used for 'not imported' reasons and decision history."""
+    if code in REASON_TEXT:
+        return REASON_TEXT[code]
     t = ISSUE_TEXT.get(code, ("Needs checking", ""))[0]
-    return t.replace("{n} ", "").replace("We couldn't tell", "Couldn't tell").strip()
+    return t.replace("{n} ", "").replace("We couldn't tell", "Couldn't tell").strip().capitalize()
 
 
 def option_label(option: str) -> str:

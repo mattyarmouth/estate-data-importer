@@ -34,14 +34,17 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
 }
 
 // ---- types ----
-export type RunInfo = { id: number; status: string; progress_done: number; progress_total: number; error: string | null; waiting: number | null };
+export type RunInfo = {
+  id: number; status: string; progress_done: number; progress_total: number; error: string | null; waiting: number | null;
+  summary: { total: number; clean: number; review: number } | null;
+};
 export type FileInfo = {
   id: number; name: string; status: string; error: string | null; rows: number | null; progress_done: number;
   size_bytes: number; created_at: string; warnings: string[]; recipe_name: string | null; project_id: number;
   project_name?: string; run: RunInfo | null; export: { id: number; status: string; error: string | null } | null;
 };
 export type Project = { id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean };
-export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; light: string; created_at: string; completed: boolean };
+export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; files_done: number; contacts: number; light: string; created_at: string; completed: boolean };
 export type Option = { id: string; label: string; recommended: boolean };
 export type IssueGroup = {
   code: string; title: string; description: string; records: number; undecided_records: number; distinct_values: number;
@@ -51,6 +54,8 @@ export type IssueGroup = {
 export type Review = {
   needs_decision: IssueGroup[]; for_information: IssueGroup[]; waiting_records: number;
   changes: { text: string; count: number }[]; summary: { total: number; clean: number; review: number };
+  health: { ready: number; with_note: number; waiting: number; left_out: number; total: number };
+  decisions: { total: number; decided: number };
 };
 export type ValueItem = { fingerprint: string; value: string; records: number; reference: string | null; row: number; decision: { action: string; label: string; value: string | null } | null };
 export type Results = {

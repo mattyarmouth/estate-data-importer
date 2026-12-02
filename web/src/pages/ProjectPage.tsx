@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, Project } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
+import { COLORS, ThinBar } from "../components/charts";
 
 export const STATUS_TEXT: Record<string, string> = {
   checking: "Checking the file",
@@ -83,9 +84,17 @@ export default function ProjectPage() {
             {p.files.map((f) => (
               <li key={f.id}>
                 <Link to={`/files/${f.id}`} className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="font-semibold">{f.name}</p>
                     <p className="text-sm text-slate-600">{f.rows != null ? `${f.rows.toLocaleString("en-GB")} rows · ` : ""}uploaded {new Date(f.created_at).toLocaleString("en-GB")}</p>
+                    {f.run?.summary && (
+                      <div className="mt-2 max-w-sm">
+                        <ThinBar label={`${f.run.summary.clean.toLocaleString("en-GB")} ready, ${(f.run.waiting ?? f.run.summary.review).toLocaleString("en-GB")} need a decision`}
+                          parts={[{ name: "ready", value: f.run.summary.total - (f.run.waiting ?? f.run.summary.review), color: COLORS.good },
+                                  { name: "waiting", value: f.run.waiting ?? f.run.summary.review, color: COLORS.warning }]} />
+                        <p className="mt-1 text-xs text-slate-600">{(f.run.summary.total - (f.run.waiting ?? f.run.summary.review)).toLocaleString("en-GB")} ready · {(f.run.waiting ?? f.run.summary.review).toLocaleString("en-GB")} need a decision</p>
+                      </div>
+                    )}
                   </div>
                   <span className={`rounded-full px-3 py-1 text-sm font-medium ${f.status === "failed" ? "bg-red-100 text-red-800" : f.status === "done" ? "bg-emerald-100 text-emerald-800" : ["review", "mapping", "questions"].includes(f.status) ? "bg-amber-100 text-amber-900" : "bg-slate-100 text-slate-700"}`}>
                     {STATUS_TEXT[f.status] || f.status}

@@ -50,7 +50,13 @@ export default function MappingStep({ fileId, onDone, onCancel }: { fileId: numb
           <tbody>
             {d.columns.map((c) => (
               <tr key={c.name} className="border-b border-slate-100 align-top">
-                <td className="py-3 pr-4 font-medium">{c.name}<div className="text-xs font-normal text-slate-500">{c.filled.toLocaleString("en-GB")} filled in</div></td>
+                <td className="py-3 pr-4 font-medium">{c.name}
+                  <div className="mt-1 flex items-center gap-2 text-xs font-normal text-slate-600">
+                    <span className="block h-1.5 w-20 overflow-hidden rounded-full" style={{ background: "#cce3fd" }} aria-hidden>
+                      <span className="block h-full rounded-full" style={{ width: `${d.rows ? (c.filled / d.rows) * 100 : 0}%`, background: "#257de0" }} />
+                    </span>
+                    {d.rows ? Math.round((c.filled / d.rows) * 100) : 0}% filled in
+                  </div></td>
                 <td className="py-3 pr-4 text-slate-700"><div className="max-w-xs space-y-0.5">{c.samples.slice(0, 3).map((s, i) => <div key={i} className="truncate">{s}</div>)}{c.samples.length === 0 && <span className="text-slate-400">(empty)</span>}</div></td>
                 <td className="py-3">
                   <label className="sr-only" htmlFor={`map-${c.name}`}>What the column {c.name} contains</label>

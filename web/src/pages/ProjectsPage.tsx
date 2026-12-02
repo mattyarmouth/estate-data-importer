@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, ProjectSummary } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
+import { Icon, StatTile } from "../components/charts";
 
 const LIGHT: Record<string, { cls: string; text: string }> = {
   green: { cls: "bg-emerald-500", text: "All done" },
@@ -43,6 +44,16 @@ export default function ProjectsPage() {
         <h1 className="text-2xl font-bold">Customer onboardings</h1>
         <p className="mt-1 text-slate-600">Each customer gets a project. Upload their old system's export and we'll tidy it into our import format.</p>
       </div>
+      {projects.data && projects.data.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatTile label="Onboardings" value={projects.data.length} icon={Icon.folder} />
+          <StatTile label="Need you" value={projects.data.filter((p) => p.light === "amber").length} icon={Icon.wait}
+            tone={projects.data.some((p) => p.light === "amber") ? "warning" : undefined} sub="Waiting for review or matching" />
+          <StatTile label="Files uploaded" value={projects.data.reduce((a, p) => a + p.files, 0)} icon={Icon.file}
+            sub={`${projects.data.reduce((a, p) => a + p.files_done, 0).toLocaleString("en-GB")} with import files ready`} />
+          <StatTile label="Contacts checked" value={projects.data.reduce((a, p) => a + p.contacts, 0)} icon={Icon.people} />
+        </div>
+      )}
       <Card>
         <h2 className="mb-4 text-lg font-semibold">Start a new onboarding</h2>
         <form onSubmit={create} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
@@ -69,7 +80,7 @@ export default function ProjectsPage() {
               <Link to={`/projects/${p.id}`} className="flex items-center justify-between gap-4 px-5 py-4 hover:bg-slate-50">
                 <div>
                   <p className="font-semibold text-slate-900">{p.name}</p>
-                  <p className="text-sm text-slate-600">{p.source_system ? `${p.source_system} · ` : ""}{p.files} {p.files === 1 ? "file" : "files"}</p>
+                  <p className="text-sm text-slate-600">{p.source_system ? `${p.source_system} · ` : ""}{p.files} {p.files === 1 ? "file" : "files"}{p.contacts ? ` · ${p.contacts.toLocaleString("en-GB")} contacts` : ""}</p>
                 </div>
                 <Light light={p.light} />
               </Link>

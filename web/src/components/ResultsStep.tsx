@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api, Results } from "../api/client";
 import { Alert, Button, Card, Spinner } from "./ui";
+import { COLORS, Icon, RankedBars, SegmentedBar } from "./charts";
 
 const KIND_TEXT: Record<string, { title: string; text: string }> = {
   import: { title: "Import file", text: "Load this into our software. Don't open and save it in Excel first." },
@@ -20,23 +21,44 @@ export default function ResultsStep({ runId, projectId, onBackToReview }: { runI
     <div className="space-y-6">
       <Alert kind="success" title="Your import files are ready">Batch {e.batch_id}</Alert>
       <Card>
-        <h2 className="mb-4 text-lg font-semibold">The numbers</h2>
-        <dl className="grid gap-4 sm:grid-cols-3">
-          <div><dt className="text-sm text-slate-600">Contacts in the file</dt><dd className="text-2xl font-bold tabular-nums">{c.rows_in.toLocaleString("en-GB")}</dd></div>
-          <div><dt className="text-sm text-slate-600">Imported</dt><dd className="text-2xl font-bold tabular-nums text-emerald-700">{c.imported.toLocaleString("en-GB")}</dd></div>
-          <div><dt className="text-sm text-slate-600">Not imported</dt><dd className="text-2xl font-bold tabular-nums">{c.not_imported.toLocaleString("en-GB")}</dd></div>
-        </dl>
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <h2 className="text-lg font-semibold">The numbers</h2>
+            <p className="mt-2 text-6xl font-bold text-slate-900">{c.imported.toLocaleString("en-GB")}</p>
+            <p className="text-slate-600">contacts imported, out of {c.rows_in.toLocaleString("en-GB")} in the file ({c.rows_in ? Math.round((c.imported / c.rows_in) * 1000) / 10 : 0}%)</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-6 text-sm">
+            <div><dt className="text-slate-600">Contacts in the file</dt><dd className="text-xl font-semibold">{c.rows_in.toLocaleString("en-GB")}</dd></div>
+            <div><dt className="text-slate-600">Imported</dt><dd className="text-xl font-semibold">{c.imported.toLocaleString("en-GB")}</dd></div>
+            <div><dt className="text-slate-600">Not imported</dt><dd className="text-xl font-semibold">{c.not_imported.toLocaleString("en-GB")}</dd></div>
+          </dl>
+        </div>
+        <div className="mt-6">
+          <SegmentedBar title="What happened to every contact" total={c.rows_in} parts={[
+            { key: "imported", label: "Imported", value: c.imported, color: COLORS.good, icon: Icon.check },
+            { key: "waiting", label: "Still waiting for your decision", value: c.waiting_for_review, color: COLORS.warning, icon: Icon.wait },
+            { key: "out", label: "Left out by choice", value: c.left_out_by_choice, color: COLORS.neutral, icon: Icon.out },
+            { key: "failed", label: "Didn't pass the import checks", value: c.failed_preflight, color: COLORS.serious, icon: Icon.note },
+          ].filter((p) => p.value > 0 || p.key === "imported")} />
+        </div>
         <p className={`mt-4 text-sm ${balanced ? "text-emerald-800" : "text-red-700"}`}>
           {balanced ? "✓ The numbers add up: every contact is either imported or listed as not imported." : "The numbers don't add up – please report this."}
         </p>
         {c.not_imported > 0 && (
-          <ul className="mt-4 space-y-1 text-sm text-slate-700">
+          <ul className="mt-2 space-y-1 text-sm text-slate-700">
             {c.waiting_for_review > 0 && <li>{c.waiting_for_review.toLocaleString("en-GB")} still waiting for your decision</li>}
             {c.left_out_by_choice > 0 && <li>{c.left_out_by_choice.toLocaleString("en-GB")} left out by choice</li>}
             {c.failed_preflight > 0 && <li>{c.failed_preflight.toLocaleString("en-GB")} didn't pass the import checks</li>}
           </ul>
         )}
       </Card>
+      {e.reasons.length > 0 && (
+        <Card>
+          <h2 className="mb-1 text-lg font-semibold">Why contacts weren't imported</h2>
+          <p className="mb-4 text-sm text-slate-600">The full list, with each contact's reference, is in the "Not imported" download.</p>
+          <RankedBars title="Why contacts weren't imported" items={e.reasons.map((r) => ({ label: r.text, value: r.count }))} />
+        </Card>
+      )}
       <Card>
         <h2 className="mb-4 text-lg font-semibold">Download</h2>
         <ul className="space-y-3">
@@ -54,10 +76,9 @@ export default function ResultsStep({ runId, projectId, onBackToReview }: { runI
       </Card>
       {e.changes.length > 0 && (
         <Card>
-          <h2 className="mb-3 text-lg font-semibold">What we tidied up</h2>
-          <ul className="space-y-2">{e.changes.map((ch) => (
-            <li key={ch.text} className="flex justify-between gap-4"><span>{ch.text}</span><span className="font-semibold tabular-nums">{ch.count.toLocaleString("en-GB")}</span></li>
-          ))}</ul>
+          <h2 className="mb-1 text-lg font-semibold">What we tidied up</h2>
+          <p className="mb-4 text-sm text-slate-600">Number of imported contacts each kind of change was made to.</p>
+          <RankedBars title="What we tidied up" items={e.changes.map((ch) => ({ label: ch.text, value: ch.count }))} />
         </Card>
       )}
       <div className="flex flex-wrap gap-2">

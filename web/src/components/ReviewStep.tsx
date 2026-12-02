@@ -2,6 +2,45 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, IssueGroup, Option, Review, ValueItem } from "../api/client";
 import { Alert, Button, Card, Dialog, Spinner, plural } from "./ui";
+import { healthParts, Icon, Meter, MeterList, RankedBars, SegmentedBar, StatTile } from "./charts";
+
+type MappingInfo = { columns: { name: string; filled: number }[]; targets: { id: string; label: string }[]; mapping: Record<string, string>; rows: number };
+
+function Overview({ r, fileId }: { r: Review; fileId: number }) {
+  const mapping = useQuery({ queryKey: ["mapping", fileId], queryFn: () => api<MappingInfo>(`/files/${fileId}/mapping`) });
+  const h = r.health;
+  const ready = h.ready + h.with_note;
+  const fixes = r.changes.reduce((a, c) => a + c.count, 0);
+  const labels = Object.fromEntries((mapping.data?.targets || []).map((t) => [t.id, t.label]));
+  const completeness = (mapping.data?.columns || [])
+    .filter((c) => mapping.data!.mapping[c.name] && mapping.data!.mapping[c.name] !== "ignore")
+    .map((c) => ({ label: c.name, sub: labels[mapping.data!.mapping[c.name]], value: c.filled, total: mapping.data!.rows }));
+  return (
+    <section aria-labelledby="overview" className="space-y-4">
+      <h2 id="overview" className="sr-only">Overview</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatTile label="Contacts in the file" value={h.total} icon={Icon.people} />
+        <StatTile label="Ready to import" value={ready} tone="good" icon={Icon.check}
+          sub={`${h.total ? Math.round((ready / h.total) * 1000) / 10 : 0}% of the file`} />
+        <StatTile label="Need your decision" value={h.waiting} tone={h.waiting ? "warning" : "good"} icon={Icon.wait}
+          sub={h.waiting ? "Won't be imported until decided" : "All decided"} />
+        <StatTile label="Tidy-ups made for you" value={fixes} icon={Icon.sparkle} sub="Automatic, safe changes" />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <h3 className="font-semibold">Where every contact stands</h3>
+          <p className="mb-4 mt-1 text-sm text-slate-600">"With a note" means something we couldn't use was kept in the contact's notes instead of being lost.</p>
+          <SegmentedBar title="Where every contact stands" parts={healthParts(h)} total={h.total} />
+        </Card>
+        <Card className="lg:col-span-2">
+          <h3 className="font-semibold">How complete each column is</h3>
+          <p className="mb-4 mt-1 text-sm text-slate-600">Share of rows with something filled in.</p>
+          {mapping.isLoading ? <Spinner /> : <MeterList title="How complete each column is" rows={completeness} />}
+        </Card>
+      </div>
+    </section>
+  );
+}
 
 type Decide = (body: Record<string, unknown>) => Promise<boolean>;
 
@@ -37,7 +76,7 @@ function useDecide(runId: number) {
   return { decide: send, dialog, error };
 }
 
-export default function ReviewStep({ runId, onExportStarted }: { runId: number; onExportStarted: () => void }) {
+export default function ReviewStep({ runId, fileId, onExportStarted }: { runId: number; fileId: number; onExportStarted: () => void }) {
   const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
   const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<{ group_id: string; title: string; choice: string; records: number }[]>(`/runs/${runId}/decision-groups`) });
   const { decide, dialog, error } = useDecide(runId);
@@ -65,15 +104,16 @@ export default function ReviewStep({ runId, onExportStarted }: { runId: number; 
   };
   return (
     <div className="space-y-8">
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Contacts in the file" value={r.summary.total} />
-        <Stat label="Ready to import" value={r.summary.total - r.waiting_records} tone="good" />
-        <Stat label="Need your decision" value={r.waiting_records} tone={r.waiting_records ? "warn" : "good"} />
-      </div>
+      <Overview r={r} fileId={fileId} />
       {error && <Alert kind="error">{error}</Alert>}
 
       <section aria-labelledby="needs">
-        <h2 id="needs" className="mb-3 text-lg font-semibold">Needs your decision</h2>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
+          <h2 id="needs" className="text-lg font-semibold">Needs your decision</h2>
+          {r.decisions.total > 0 && (
+            <div className="w-full sm:w-72"><Meter label="Decisions made" value={r.decisions.decided} total={r.decisions.total} done={r.decisions.decided === r.decisions.total} /></div>
+          )}
+        </div>
         {r.needs_decision.filter((g) => g.undecided_records > 0).length === 0 && (
           <Alert kind="success">Nothing is waiting for you. You can create the import files.</Alert>
         )}
@@ -92,10 +132,9 @@ export default function ReviewStep({ runId, onExportStarted }: { runId: number; 
 
       {r.changes.length > 0 && (
         <section aria-labelledby="changes">
-          <h2 id="changes" className="mb-3 text-lg font-semibold">What we tidied up automatically</h2>
-          <Card><ul className="space-y-2">{r.changes.map((c) => (
-            <li key={c.text} className="flex justify-between gap-4"><span>{c.text}</span><span className="font-semibold tabular-nums">{c.count.toLocaleString("en-GB")}</span></li>
-          ))}</ul></Card>
+          <h2 id="changes" className="mb-1 text-lg font-semibold">What we tidied up automatically</h2>
+          <p className="mb-3 text-sm text-slate-600">Number of contacts each kind of change was made to. Only changes we can prove are safe are made automatically.</p>
+          <Card><RankedBars title="What we tidied up automatically" items={r.changes.map((c) => ({ label: c.text, value: c.count }))} /></Card>
         </section>
       )}
 
@@ -105,7 +144,7 @@ export default function ReviewStep({ runId, onExportStarted }: { runId: number; 
           <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
             {groups.data.slice(0, 8).map((g) => (
               <li key={g.group_id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-                <span><strong>{g.choice}</strong> – {g.title.toLowerCase()} ({plural(g.records, "record", "records")})</span>
+                <span><strong>{g.choice}</strong> · {g.title} ({plural(g.records, "record", "records")})</span>
                 <Button variant="ghost" onClick={() => undo(g.group_id)}>Undo</Button>
               </li>
             ))}
@@ -129,15 +168,6 @@ export default function ReviewStep({ runId, onExportStarted }: { runId: number; 
         </div>
       </Dialog>
       {dialog}
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number; tone?: "good" | "warn" }) {
-  return (
-    <div className={`rounded-xl border p-4 ${tone === "warn" ? "border-amber-300 bg-amber-50" : tone === "good" ? "border-emerald-200 bg-emerald-50" : "border-slate-200 bg-white"}`}>
-      <p className="text-sm text-slate-700">{label}</p>
-      <p className="text-2xl font-bold tabular-nums">{value.toLocaleString("en-GB")}</p>
     </div>
   );
 }

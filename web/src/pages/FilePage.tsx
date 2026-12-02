@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, FileInfo } from "../api/client";
@@ -52,9 +52,10 @@ export default function FilePage() {
         <Card><h2 className="mb-4 text-lg font-semibold">Tidying up the data</h2>
           <p className="mb-4 text-slate-600">We're checking every row. Anything we can't be sure about will be shown to you next. You can leave this page – it will keep going.</p>
           <ProgressBar done={f.run.progress_done} total={f.run.progress_total} label="Processing rows" />
+          <Speed done={f.run.progress_done} total={f.run.progress_total} />
         </Card>
       )}
-      {status === "review" && f.run && <ReviewStep runId={f.run.id} onExportStarted={() => { setBackToReview(false); refresh(); }} />}
+      {status === "review" && f.run && <ReviewStep runId={f.run.id} fileId={f.id} onExportStarted={() => { setBackToReview(false); refresh(); }} />}
       {status === "exporting" && (
         <Card><h2 className="mb-4 text-lg font-semibold">Creating your import files</h2><Spinner label="Applying your decisions and running the final checks…" /></Card>
       )}
@@ -89,4 +90,19 @@ function FailedCard({ f, onRemap, refresh }: { f: FileInfo; onRemap: () => void;
       {error && <div className="mt-4"><Alert kind="error">{error}</Alert></div>}
     </Card>
   );
+}
+
+/** Rows per second and a rough time left, worked out from how fast the progress is moving. */
+function Speed({ done, total }: { done: number; total: number }) {
+  const first = useRef<{ t: number; done: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (!first.current && done > 0) first.current = { t: Date.now(), done };
+  const f = first.current;
+  const secs = f ? (now - f.t) / 1000 : 0;
+  const rate = f && secs >= 2 ? (done - f.done) / secs : 0;
+  if (!rate) return <p className="mt-3 text-sm text-slate-600">Working out how long this will take…</p>;
+  const left = Math.max(0, (total - done) / rate);
+  const leftText = left < 60 ? "under a minute" : `about ${Math.ceil(left / 60)} minute${Math.ceil(left / 60) === 1 ? "" : "s"}`;
+  return <p className="mt-3 text-sm text-slate-600">{Math.round(rate).toLocaleString("en-GB")} rows a second · {leftText} left</p>;
 }

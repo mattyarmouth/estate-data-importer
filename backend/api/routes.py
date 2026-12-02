@@ -96,7 +96,9 @@ def _file_out(db, f: File) -> dict:
             "created_at": f.created_at.isoformat(), "warnings": prof.get("warnings", []),
             "recipe_name": f.recipe_name, "project_id": f.project_id,
             "run": {"id": run.id, "status": run.status, "progress_done": run.progress_done,
-                    "progress_total": run.progress_total, "error": run.error, "waiting": waiting} if run else None,
+                    "progress_total": run.progress_total, "error": run.error, "waiting": waiting,
+                    "summary": ({"total": run.summary.get("total_rows", 0), "clean": run.summary.get("clean_rows", 0),
+                                 "review": run.summary.get("review_rows", 0)} if run.summary else None)} if run else None,
             "export": {"id": exp.id, "status": exp.status, "error": exp.error} if exp else None}
 
 
@@ -122,8 +124,11 @@ class ProjectIn(BaseModel):
 def list_projects(db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     out = []
     for p in db.scalars(select(Project).order_by(Project.id.desc())):
-        statuses = list(db.scalars(select(File.status).where(File.project_id == p.id)))
+        files = db.execute(select(File.status, File.profile).where(File.project_id == p.id)).all()
+        statuses = [s for s, _ in files]
+        contacts = sum((prof or {}).get("row_count", 0) for _, prof in files)
         out.append({"id": p.id, "name": p.name, "source_system": p.source_system, "files": len(statuses),
+                    "files_done": statuses.count("done"), "contacts": contacts,
                     "light": _traffic_light(statuses), "created_at": p.created_at.isoformat(),
                     "completed": p.completed_at is not None})
     return out

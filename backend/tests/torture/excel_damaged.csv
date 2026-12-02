@@ -1,0 +1,5 @@
+ContactID,Fullname,Tel1,Email,PCode,Created,Notes
+C1,Mr John Smith,7.7009E+09,j1@example.com,SW1A 1AA,31/01/2020,
+C2,Mr John Smith,7.7009E+09,j2@example.com,SW1A 1AA,31/01/2020,
+C3,Mr John Smith,7.7009E+09,j3@example.com,SW1A 1AA,31/01/2020,
+C4,Mr John Smith,7.7009E+09,j4@example.com,SW1A 1AA,31/01/2020,

@@ -1,0 +1,6 @@
+ContactID,Fullname,Tel1,Email,PCode,Created,Notes
+C1,Mr John Smith,07700 900001,j1@example.com,SW1A 1AA,01/02/2020,
+C2,Mr John Smith,07700 900002,j2@example.com,SW1A 1AA,02/03/2020,
+C3,Mr John Smith,07700 900003,j3@example.com,SW1A 1AA,03/04/2020,
+C4,Mr John Smith,07700 900004,j4@example.com,SW1A 1AA,04/05/2020,
+C5,Mr John Smith,07700 900005,j5@example.com,SW1A 1AA,05/06/2020,

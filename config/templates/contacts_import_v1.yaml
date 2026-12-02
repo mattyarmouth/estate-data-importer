@@ -1,0 +1,46 @@
+# EXAMPLE output template - replace column names/limits with the real contacts import template.
+template: contacts_import_v1
+entity: contacts
+file_name: "contacts_import_{batch}.csv"
+encoding: utf-8
+quote_all: true
+date_format: "%d/%m/%Y"
+phone_format: national        # national -> 07700900123 ; e164 -> +447700900123
+joint_contacts: separate_columns
+max_people: 2
+# At least one of these must have a value on every row
+require_any:
+  - [LastName1, OrganisationName]
+columns:
+  - { name: LegacyRef,        from: legacy_id,            required: true, max_length: 50 }
+  - { name: ContactType,      from: contact_type,         allowed: [person, household, organisation, executors] }
+  - { name: Title1,           from: "people[0].title",      max_length: 20 }
+  - { name: FirstName1,       from: "people[0].first_name", max_length: 50 }
+  - { name: MiddleNames1,     from: "people[0].middle_names", max_length: 100 }
+  - { name: Initials1,        from: "people[0].initials",   max_length: 10 }
+  - { name: LastName1,        from: "people[0].last_name",  max_length: 60 }
+  - { name: Suffix1,          from: "people[0].suffix",     max_length: 20 }
+  - { name: Title2,           from: "people[1].title",      max_length: 20 }
+  - { name: FirstName2,       from: "people[1].first_name", max_length: 50 }
+  - { name: MiddleNames2,     from: "people[1].middle_names", max_length: 100 }
+  - { name: Initials2,        from: "people[1].initials",   max_length: 10 }
+  - { name: LastName2,        from: "people[1].last_name",  max_length: 60 }
+  - { name: Suffix2,          from: "people[1].suffix",     max_length: 20 }
+  - { name: OrganisationName, from: organisation_name,    max_length: 120 }
+  - { name: Addressee,        from: addressee,            max_length: 150 }
+  - { name: Salutation,       from: salutation,           max_length: 100 }
+  - { name: Mobile,           from: "phone:mobile",         max_length: 20 }
+  - { name: Landline,         from: "phone:landline",       max_length: 20 }
+  - { name: OtherPhone,       from: "phone:other",          max_length: 20 }
+  - { name: Email,            from: "emails[0]",            max_length: 254 }
+  - { name: Email2,           from: "emails[1]",            max_length: 254 }
+  - { name: Address1,         from: address.line1,        max_length: 100 }
+  - { name: Address2,         from: address.line2,        max_length: 100 }
+  - { name: Address3,         from: address.line3,        max_length: 100 }
+  - { name: Town,             from: address.town,         max_length: 60 }
+  - { name: County,           from: address.county,       max_length: 60 }
+  - { name: Postcode,         from: address.postcode,     max_length: 8 }
+  - { name: Role,             from: role,                 allowed: [tenant, landlord, applicant, vendor, buyer, guarantor, contractor] }
+  - { name: CreatedDate,      from: created_date,         format: date }
+  - { name: Notes,            from: notes,                max_length: 10000 }
+  - { name: ImportBatchId,    from: batch_id,             required: true }

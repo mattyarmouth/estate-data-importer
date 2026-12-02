@@ -1,0 +1,44 @@
+# Production-style stack. Put a TLS-terminating proxy (or load balancer) in front of `api`, hosted in a UK region.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: importer
+      POSTGRES_USER: importer
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U importer -d importer"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build: .
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://importer:${POSTGRES_PASSWORD}@postgres:5432/importer
+      DATA_DIR: /data
+      COOKIE_SECURE: "true"
+      RETENTION_DAYS: "30"
+    volumes: [importdata:/data]
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+    restart: unless-stopped
+
+  worker:
+    build: .
+    command: ["python", "-m", "api.worker"]
+    environment: *env
+    volumes: [importdata:/data]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+volumes:
+  pgdata:
+  importdata:   # encrypted disk recommended (uploads contain personal data)

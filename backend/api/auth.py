@@ -1,0 +1,79 @@
+"""Single user type: email + password (Argon2), httpOnly session cookie, login rate limiting."""
+import datetime as dt
+import hashlib
+import secrets
+
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from fastapi import Depends, HTTPException, Request
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session as DBSession
+
+from . import settings
+from .db import get_db, utcnow
+from .models import AuditLog, LoginAttempt, Session, User
+
+COOKIE = "importer_session"
+_ph = PasswordHasher()
+_DUMMY_HASH = _ph.hash("timing-equaliser-not-a-password")
+
+
+def hash_password(pw: str) -> str:
+    if len(pw) < 12:
+        raise ValueError("Passwords must be at least 12 characters.")
+    return _ph.hash(pw)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def audit(db: DBSession, user_id, action: str, target: str | None = None, **detail):
+    db.add(AuditLog(user_id=user_id, action=action, target=target, detail=detail or None))
+
+
+def too_many_attempts(db: DBSession, email: str, ip: str) -> bool:
+    since = utcnow() - dt.timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
+    n = db.scalar(select(func.count()).select_from(LoginAttempt).where(
+        LoginAttempt.success.is_(False), LoginAttempt.at >= since,
+        (LoginAttempt.email == email) | (LoginAttempt.ip == ip)))
+    return (n or 0) >= settings.LOGIN_MAX_ATTEMPTS
+
+
+def login(db: DBSession, email: str, password: str, ip: str) -> str | None:
+    email = email.strip().lower()
+    user = db.scalar(select(User).where(User.email == email))
+    ok = False
+    try:
+        ok = _ph.verify(user.password_hash if user else _DUMMY_HASH, password) and bool(user and user.is_active)
+    except (VerifyMismatchError, InvalidHashError):
+        ok = False
+    db.add(LoginAttempt(email=email, ip=ip, success=ok))
+    if not ok:
+        db.commit()
+        return None
+    token = secrets.token_urlsafe(32)
+    db.add(Session(token_hash=_token_hash(token), user_id=user.id,
+                   expires_at=utcnow() + dt.timedelta(hours=settings.SESSION_HOURS)))
+    audit(db, user.id, "login")
+    db.commit()
+    return token
+
+
+def logout(db: DBSession, token: str | None):
+    if token:
+        db.execute(delete(Session).where(Session.token_hash == _token_hash(token)))
+        db.commit()
+
+
+def current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
+    token = request.cookies.get(COOKIE)
+    if not token:
+        raise HTTPException(401, "Please sign in.")
+    s = db.scalar(select(Session).where(Session.token_hash == _token_hash(token)))
+    if not s or s.expires_at.replace(tzinfo=s.expires_at.tzinfo or dt.timezone.utc) < utcnow():
+        raise HTTPException(401, "Your session has ended. Please sign in again.")
+    user = db.get(User, s.user_id)
+    if not user or not user.is_active:
+        raise HTTPException(401, "Please sign in.")
+    return user

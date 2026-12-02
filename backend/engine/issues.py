@@ -1,0 +1,70 @@
+"""Issue codes, severities, decision options and the fingerprint used to remember decisions."""
+from __future__ import annotations
+
+import hashlib
+
+# severity:
+#   blocker  - record waits for a human decision; not imported until decided
+#   warning  - record is imported; a value may have been left out (kept in Notes) - shown for information
+BLOCKER = "blocker"
+WARNING = "warning"
+
+# code -> (severity, options [(id, is_default)])
+ISSUE_TYPES: dict[str, tuple[str, list[str], str | None]] = {
+    # name problems
+    "NAME_MISSING": (BLOCKER, ["edit", "exclude"], None),
+    "NAME_JUNK": (BLOCKER, ["exclude", "edit"], None),
+    "NAME_TITLES_ONLY": (BLOCKER, ["edit", "exclude"], None),
+    "NAME_ORDER_UNCLEAR": (BLOCKER, ["surname_first", "first_name_first", "edit", "exclude"], None),
+    "NAME_EXECUTORS": (BLOCKER, ["import_as_organisation", "edit", "exclude"], None),
+    "NAME_POSSIBLE_ORGANISATION": (BLOCKER, ["import_as_organisation", "import_as_person", "edit", "exclude"], None),
+    "NAME_SINGLE_WORD": (BLOCKER, ["use_as_surname", "use_as_first_name", "edit", "exclude"], None),
+    "NAME_TOO_MANY_PEOPLE": (BLOCKER, ["edit", "exclude"], None),
+    "NAME_UNPARSED": (BLOCKER, ["edit", "exclude"], None),
+    # sensitive data
+    "NOTES_CARD_NUMBER": (BLOCKER, ["redact", "remove_notes", "exclude"], None),
+    # template pre-flight
+    "VALUE_TOO_LONG": (BLOCKER, ["shorten_move_rest_to_notes", "exclude"], None),
+    # warnings (imported)
+    "NAME_INITIAL_UNASSIGNED": (WARNING, ["ok"], "ok"),
+    "PHONE_DAMAGED": (WARNING, ["ok"], "ok"),
+    "PHONE_UNRECOGNISED": (WARNING, ["ok"], "ok"),
+    "EMAIL_INVALID": (WARNING, ["ok"], "ok"),
+    "EMAIL_POSSIBLE_TYPO": (WARNING, ["keep_as_written", "use_suggestion"], "keep_as_written"),
+    "POSTCODE_INVALID": (WARNING, ["ok"], "ok"),
+    "DATE_PLACEHOLDER": (WARNING, ["ok"], "ok"),
+    "DATE_UNREADABLE": (WARNING, ["ok"], "ok"),
+    "DATE_TWO_DIGIT_YEAR": (WARNING, ["ok"], "ok"),
+    "DATE_CONFLICTS_WITH_FILE_FORMAT": (WARNING, ["ok"], "ok"),
+    "ROLE_UNKNOWN": (WARNING, ["ok"], "ok"),
+    "DUPLICATE_POSSIBLE": (WARNING, ["keep_both"], "keep_both"),
+    "LEGACY_ID_DUPLICATE": (WARNING, ["ok"], "ok"),
+    "ROW_EXTRA_VALUES": (WARNING, ["ok"], "ok"),
+    # engine failure for a single row (never crashes the job)
+    "ENGINE_ERROR": (BLOCKER, ["exclude"], "exclude"),
+}
+
+
+def severity(code: str) -> str:
+    return ISSUE_TYPES[code][0]
+
+
+def options(code: str) -> list[str]:
+    return ISSUE_TYPES[code][1]
+
+
+def default_option(code: str) -> str | None:
+    return ISSUE_TYPES[code][2]
+
+
+def fingerprint(code: str, raw: str | None) -> str:
+    norm = " ".join((raw or "").split()).casefold()
+    return hashlib.sha1(f"{code}|{norm}".encode("utf-8")).hexdigest()[:16]
+
+
+def make_issue(code: str, field: str, raw: str | None, **data) -> dict:
+    issue = {"code": code, "field": field, "severity": severity(code), "raw": raw or "",
+             "fp": fingerprint(code, raw)}
+    if data:
+        issue["data"] = data
+    return issue

@@ -1,0 +1,19 @@
+# Mapping recipe for the sample "old CRM" contacts export (sample-data/contacts_export.csv).
+recipe: Sample old CRM - contacts
+entity: contacts
+version: 1
+match_headers: [ContactID, Fullname, Tel1, Tel2, Email, Addr1, Addr2, Town, County, PCode, ContactType, Created, Notes]
+mapping:
+  ContactID: legacy_id
+  Fullname: full_name
+  Tel1: phone
+  Tel2: phone
+  Email: email
+  Addr1: address_line1
+  Addr2: address_line2
+  Town: town
+  County: county
+  PCode: postcode
+  ContactType: role
+  Created: created_date
+  Notes: notes

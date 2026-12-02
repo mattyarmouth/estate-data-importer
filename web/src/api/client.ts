@@ -1,0 +1,63 @@
+export class ApiError extends Error {
+  status: number;
+  detail: any;
+  constructor(status: number, detail: any) {
+    super(typeof detail === "string" ? detail : detail?.message || "Something went wrong.");
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+let onUnauthorised: () => void = () => {};
+export function setUnauthorisedHandler(fn: () => void) {
+  onUnauthorised = fn;
+}
+
+export async function api<T = any>(path: string, opts: { method?: string; body?: any; form?: FormData } = {}): Promise<T> {
+  const headers: Record<string, string> = { "X-Requested-With": "importer" };
+  let body: BodyInit | undefined;
+  if (opts.form) body = opts.form;
+  else if (opts.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(opts.body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, { method: opts.method || "GET", headers, body, credentials: "same-origin" });
+  } catch {
+    throw new ApiError(0, "We couldn't reach the server. Check your connection and try again.");
+  }
+  if (res.status === 401 && !path.startsWith("/auth/login")) onUnauthorised();
+  const data = res.headers.get("content-type")?.includes("application/json") ? await res.json() : null;
+  if (!res.ok) throw new ApiError(res.status, data?.detail ?? "Something went wrong. Please try again.");
+  return data as T;
+}
+
+// ---- types ----
+export type RunInfo = { id: number; status: string; progress_done: number; progress_total: number; error: string | null; waiting: number | null };
+export type FileInfo = {
+  id: number; name: string; status: string; error: string | null; rows: number | null; progress_done: number;
+  size_bytes: number; created_at: string; warnings: string[]; recipe_name: string | null; project_id: number;
+  project_name?: string; run: RunInfo | null; export: { id: number; status: string; error: string | null } | null;
+};
+export type Project = { id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean };
+export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; light: string; created_at: string; completed: boolean };
+export type Option = { id: string; label: string; recommended: boolean };
+export type IssueGroup = {
+  code: string; title: string; description: string; records: number; undecided_records: number; distinct_values: number;
+  examples: { value: string; reference: string | null; count: number }[]; options: Option[];
+  decided: Record<string, number>; needs_decision: boolean;
+};
+export type Review = {
+  needs_decision: IssueGroup[]; for_information: IssueGroup[]; waiting_records: number;
+  changes: { text: string; count: number }[]; summary: { total: number; clean: number; review: number };
+};
+export type ValueItem = { fingerprint: string; value: string; records: number; reference: string | null; row: number; decision: { action: string; label: string; value: string | null } | null };
+export type Results = {
+  export: null | {
+    id: number; status: string; error: string | null; batch_id: string;
+    counts: null | { rows_in: number; imported: number; not_imported: number; waiting_for_review: number; left_out_by_choice: number; failed_preflight: number };
+    files: { name: string; rows: number | null; bytes: number; kind: string }[];
+    changes: { text: string; count: number }[]; reasons: { text: string; count: number }[];
+  };
+};

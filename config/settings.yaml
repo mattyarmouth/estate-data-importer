@@ -1,0 +1,27 @@
+# Global engine settings. Project overrides may only make checks stricter.
+rules_version: "contacts-1.0.0"
+
+processing:
+  chunk_size: 50000
+  # Stop the job if more than this share of rows fail with an engine error (after min_rows_before_budget rows)
+  error_budget_ratio: 0.05
+  min_rows_before_budget: 1000
+  max_field_chars: 1000000
+  max_record_lines: 200
+
+phones:
+  default_region: GB
+  # Ofcom drama/test ranges (07700 900xxx, 01632 960xxx ...) are NOT real numbers.
+  # Keep false in production. Turned on for tests/sample data via IMPORTER_ALLOW_TEST_PHONE_RANGES=1
+  allow_test_ranges: false
+
+names:
+  # Share of evidence needed to accept a file-wide name order automatically
+  convention_threshold: 0.9
+  min_evidence_for_swap: 5
+
+dates:
+  placeholders: ["1899-12-30", "1899-12-31", "1900-01-01", "1901-01-01", "1970-01-01", "2099-12-31", "2999-12-31", "9999-12-31"]
+
+decisions:
+  bulk_confirm_threshold: 500

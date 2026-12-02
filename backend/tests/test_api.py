@@ -1,0 +1,331 @@
+"""API + worker tests against a real Postgres database (DATABASE_URL_TEST)."""
+import csv
+import datetime as dt
+import io
+import os
+import tempfile
+
+import pytest
+
+os.environ["DATABASE_URL"] = os.environ.get("DATABASE_URL_TEST",
+                                            "postgresql+psycopg://postgres@localhost:5432/importer_test")
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="importer-test-")
+os.environ["COOKIE_SECURE"] = "false"
+os.environ["STATIC_DIR"] = "/nonexistent"
+
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy import select, text  # noqa: E402
+
+from api import services, worker  # noqa: E402
+from api.auth import hash_password  # noqa: E402
+from api.db import Base, SessionLocal, engine  # noqa: E402
+from api.main import app  # noqa: E402
+from api.models import Job, User  # noqa: E402
+from engine import config  # noqa: E402
+from engine.runner import process_file  # noqa: E402
+
+from conftest import SAMPLE_CONTACTS, TORTURE  # noqa: E402
+
+H = {"X-Requested-With": "importer"}
+EMAIL, PW = "onboarding@example.com", "correct horse battery"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def database():
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    with SessionLocal() as db:
+        db.add(User(email=EMAIL, password_hash=hash_password(PW)))
+        db.commit()
+    yield
+
+
+@pytest.fixture
+def client():
+    c = TestClient(app)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    r = c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H)
+    assert r.status_code == 200
+    return c
+
+
+def work():
+    """Run queued jobs until none are left."""
+    while worker.run_one("test-worker"):
+        pass
+
+
+def upload(client, pid, path):
+    with open(path, "rb") as f:
+        r = client.post(f"/api/projects/{pid}/files", files={"file": (path.name, f, "text/csv")}, headers=H)
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def new_project(client, name="Acme Lettings"):
+    return client.post("/api/projects", json={"name": name, "source_system": "OldCRM"}, headers=H).json()["id"]
+
+
+# ------------------------------------------------------------------ auth & security
+def test_requires_login():
+    c = TestClient(app)
+    assert c.get("/api/projects").status_code == 401
+
+
+def test_wrong_password_and_rate_limit():
+    c = TestClient(app)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    for _ in range(5):
+        r = c.post("/api/auth/login", json={"email": EMAIL, "password": "wrong password!!"}, headers=H)
+        assert r.status_code == 401 and "don't match" in r.json()["detail"]
+    r = c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H)
+    assert r.status_code == 429
+
+
+def test_csrf_header_required(client):
+    assert client.post("/api/projects", json={"name": "x"}).status_code == 403
+
+
+def test_logout_ends_session(client):
+    assert client.get("/api/auth/me").status_code == 200
+    client.post("/api/auth/logout", headers=H)
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_session_cookie_flags():
+    c = TestClient(app)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    r = c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H)
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie
+
+
+def test_security_headers(client):
+    r = client.get("/api/projects")
+    assert r.headers["x-frame-options"] == "DENY" and "default-src 'self'" in r.headers["content-security-policy"]
+
+
+# ------------------------------------------------------------------ full workflow
+def test_full_contacts_workflow(client):
+    pid = new_project(client)
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    assert client.get(f"/api/files/{fid}").json()["status"] == "checking"
+    work()
+    f = client.get(f"/api/files/{fid}").json()
+    assert f["status"] == "questions" and f["recipe_name"] == "Sample old CRM - contacts" and f["rows"] == 1000
+    q = client.get(f"/api/files/{fid}/questions").json()
+    assert q["questions"] == [] and len(q["auto"]) == 2
+
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    run = client.get(f"/api/runs/{rid}").json()
+    assert run["status"] == "review" and run["progress_done"] == 1000
+
+    rev = client.get(f"/api/runs/{rid}/issues").json()
+    assert rev["waiting_records"] == 10
+    codes = {g["code"]: g for g in rev["needs_decision"]}
+    assert set(codes) == {"NAME_ORDER_UNCLEAR", "NAME_JUNK", "NAME_TITLES_ONLY", "NAME_EXECUTORS", "NAME_MISSING",
+                          "NOTES_CARD_NUMBER"}
+    assert codes["NAME_JUNK"]["title"] == "4 names don't look like real names"
+    # card numbers are never shown in the UI
+    assert all("4111 1111" not in e["value"] for e in codes["NOTES_CARD_NUMBER"]["examples"])
+    assert any(o["recommended"] and o["id"] == "redact" for o in codes["NOTES_CARD_NUMBER"]["options"])
+
+    def decide(**body):
+        return client.post(f"/api/runs/{rid}/decisions", json=body, headers=H)
+
+    assert decide(code="NAME_JUNK", action="exclude", all_undecided=True).json()["records"] == 4
+    vals = client.get(f"/api/runs/{rid}/issues/NAME_ORDER_UNCLEAR").json()["items"]
+    taylor = next(v for v in vals if v["value"] == "Taylor Grace")
+    smith = next(v for v in vals if v["value"] == "SMITH John")
+    decide(code="NAME_ORDER_UNCLEAR", action="surname_first", fingerprints=[taylor["fingerprint"], smith["fingerprint"]])
+    missing = client.get(f"/api/runs/{rid}/issues/NAME_MISSING").json()["items"][0]
+    bad = decide(code="NAME_MISSING", action="edit", fingerprints=[missing["fingerprint"]], value="TBC")
+    assert bad.status_code == 422 and "still can't read" in bad.json()["detail"]
+    assert decide(code="NAME_MISSING", action="edit", fingerprints=[missing["fingerprint"]],
+                  value="Mrs Jane Doe").status_code == 200
+    decide(code="NOTES_CARD_NUMBER", action="redact", all_undecided=True)
+    g = decide(code="NAME_EXECUTORS", action="exclude", all_undecided=True).json()["group_id"]
+    # undo the last decision
+    assert client.post(f"/api/decision-groups/{g}/undo", headers=H).status_code == 200
+    rev = client.get(f"/api/runs/{rid}/issues").json()
+    assert rev["waiting_records"] == 2  # executors (undone) + titles-only
+    assert any(dg["title"] for dg in client.get(f"/api/runs/{rid}/decision-groups").json())
+    assert decide(code="NAME_JUNK", action="surname_first", all_undecided=True).status_code == 422
+
+    eid = client.post(f"/api/runs/{rid}/exports", headers=H).json()["id"]
+    work()
+    res = client.get(f"/api/runs/{rid}/results").json()["export"]
+    assert res["status"] == "done"
+    c = res["counts"]
+    assert c["rows_in"] == 1000 and c["imported"] == 994 and c["left_out_by_choice"] == 4 and c["waiting_for_review"] == 2
+    assert any(ch["text"].startswith("Couples were split") for ch in res["changes"])
+    imp = next(x for x in res["files"] if x["kind"] == "import")
+    r = client.get(f"/api/exports/{eid}/download/{imp['name']}")
+    assert r.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert len(rows) == 994
+    t = next(x for x in rows if x["LegacyRef"] == taylor["reference"])
+    assert (t["FirstName1"], t["LastName1"]) == ("Grace", "Taylor")
+    assert client.get(f"/api/exports/{eid}/download/..%2F..%2Fetc%2Fpasswd").status_code == 404
+    assert client.get(f"/api/files/{fid}").json()["status"] == "done"
+
+    # explain a record
+    hits = client.get(f"/api/projects/{pid}/explain", params={"q": "Taylor Grace"}).json()
+    assert hits and hits[0]["reference"] == taylor["reference"]
+    d = client.get(f"/api/runs/{hits[0]['run_id']}/records/{hits[0]['row']}").json()
+    assert d["status"] == "imported" and d["final"]["FirstName1"] == "Grace"
+    assert d["issues"][0]["decision"] == "They're surname first – swap them"
+    card = client.get(f"/api/projects/{pid}/explain", params={"q": "Helen"}).json()
+    assert card
+    detail = client.get(f"/api/runs/{rid}/records/{next(h for h in card if True)['row']}").json()
+    assert "4111 1111 1111 1111" not in str(detail)
+
+    assert client.post("/api/feedback", json={"page": "/explain", "record_ref": "C-1", "message": "Looks odd"},
+                       headers=H).status_code == 200
+
+
+def test_decisions_are_remembered_for_a_new_export_of_the_same_file(client):
+    pid = new_project(client, "Repeat customer")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    client.post(f"/api/runs/{rid}/decisions", json={"code": "NAME_JUNK", "action": "exclude", "all_undecided": True},
+                headers=H)
+    # customer sends a fresh export before go-live
+    fid2 = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid2 = client.post(f"/api/files/{fid2}/runs", headers=H).json()["id"]
+    work()
+    rev = client.get(f"/api/runs/{rid2}/issues").json()
+    junk = next(g for g in rev["needs_decision"] if g["code"] == "NAME_JUNK")
+    assert junk["undecided_records"] == 0 and rev["waiting_records"] == 6
+
+
+def test_unknown_layout_needs_mapping_and_saves_recipe(client):
+    pid = new_project(client, "Swapped columns Ltd")
+    fid = upload(client, pid, TORTURE / "swapped_name_columns.csv")
+    work()
+    assert client.get(f"/api/files/{fid}").json()["status"] == "mapping"
+    m = client.get(f"/api/files/{fid}/mapping").json()
+    assert m["mapping"]["Forename"] == "first_name"
+    bad = client.put(f"/api/files/{fid}/mapping", json={"mapping": {"ID": "legacy_id"}}, headers=H)
+    assert bad.status_code == 422 and "Choose what to do with" in bad.json()["detail"]
+    dup = dict(m["mapping"], Surname="first_name")
+    assert "More than one column" in client.put(f"/api/files/{fid}/mapping", json={"mapping": dup},
+                                                headers=H).json()["detail"]
+    ok = client.put(f"/api/files/{fid}/mapping", json={"mapping": m["mapping"], "save_recipe_as": "Swapped CRM"},
+                    headers=H)
+    assert ok.status_code == 200
+    q = client.get(f"/api/files/{fid}/questions").json()
+    assert any("swapped" in a for a in q["auto"])
+    # second file with the same headings goes straight past the mapping step
+    fid2 = upload(client, pid, TORTURE / "swapped_name_columns.csv")
+    work()
+    f2 = client.get(f"/api/files/{fid2}").json()
+    assert f2["status"] == "questions" and f2["recipe_name"] == "Swapped CRM"
+
+
+def test_questions_must_be_answered(client):
+    pid = new_project(client, "Dates Ltd")
+    fid = upload(client, pid, TORTURE / "ambiguous_dates.csv")
+    work()
+    f = client.get(f"/api/files/{fid}").json()
+    if f["status"] == "mapping":
+        m = client.get(f"/api/files/{fid}/mapping").json()["mapping"]
+        client.put(f"/api/files/{fid}/mapping", json={"mapping": m}, headers=H)
+    q = client.get(f"/api/files/{fid}/questions").json()["questions"]
+    assert q and q[0]["id"] == "date_order:Created"
+    assert client.post(f"/api/files/{fid}/runs", headers=H).status_code == 422
+    assert client.put(f"/api/files/{fid}/questions", json={"answers": {q[0]["id"]: "nonsense"}},
+                      headers=H).status_code == 422
+    client.put(f"/api/files/{fid}/questions", json={"answers": {q[0]["id"]: "mdy"}}, headers=H)
+    assert client.post(f"/api/files/{fid}/runs", headers=H).status_code == 200
+
+
+def test_damaged_file_fails_with_plain_message(client):
+    pid = new_project(client, "Broken Ltd")
+    fid = upload(client, pid, TORTURE / "unclosed_quote.csv")
+    work()
+    f = client.get(f"/api/files/{fid}").json()
+    assert f["status"] == "failed" and "never closed" in f["error"]
+
+
+def test_wrong_file_type_rejected(client):
+    pid = new_project(client, "PDF Ltd")
+    r = client.post(f"/api/projects/{pid}/files", files={"file": ("x.pdf", b"%PDF", "application/pdf")}, headers=H)
+    assert r.status_code == 400 and "CSV or Excel" in r.json()["detail"]
+
+
+def test_bulk_decision_needs_confirmation(client, monkeypatch):
+    monkeypatch.setitem(config.settings()["decisions"], "bulk_confirm_threshold", 2)
+    pid = new_project(client, "Bulk Ltd")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    r = client.post(f"/api/runs/{rid}/decisions", json={"code": "NAME_JUNK", "action": "exclude",
+                                                         "all_undecided": True}, headers=H)
+    assert r.status_code == 409 and r.json()["detail"]["needs_confirmation"] and r.json()["detail"]["records"] == 4
+    r = client.post(f"/api/runs/{rid}/decisions", json={"code": "NAME_JUNK", "action": "exclude",
+                                                         "all_undecided": True, "confirm": True}, headers=H)
+    assert r.status_code == 200
+
+
+def test_worker_crash_mid_processing_resumes_with_identical_output(client, monkeypatch):
+    monkeypatch.setitem(config.settings()["processing"], "chunk_size", 150)
+    pid = new_project(client, "Crash Ltd")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    # A worker claims the job, writes some checkpoints, then dies (no more heartbeats).
+    with SessionLocal() as db:
+        from api import jobs
+        job = jobs.claim(db, "doomed-worker")
+        assert job.type == "process"
+        from api.models import File as F
+        f = db.get(F, fid)
+        from engine.profile import apply_answers
+        with pytest.raises(RuntimeError):
+            process_file(f.stored_path, f.profile["format"], f.mapping, apply_answers(f.questions["defaults"], {}),
+                         services.run_dir(rid), _fail_after_rows=400)
+        job.heartbeat_at = job.heartbeat_at - dt.timedelta(minutes=5)
+        db.commit()
+    assert (services.run_dir(rid) / "chunks" / "000002.jsonl").exists()
+    work()  # a healthy worker notices the stale job, re-queues it and resumes from the checkpoints
+    with SessionLocal() as db:
+        j = db.scalar(select(Job).where(Job.payload["run_id"].as_integer() == rid))
+        assert j.status == "done" and j.attempts == 2
+    assert client.get(f"/api/runs/{rid}").json()["status"] == "review"
+    # identical to an uninterrupted run
+    fid2 = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid2 = client.post(f"/api/files/{fid2}/runs", headers=H).json()["id"]
+    work()
+    for i in range(1, 8):
+        a = (services.run_dir(rid) / "chunks" / f"{i:06d}.jsonl").read_bytes()
+        b = (services.run_dir(rid2) / "chunks" / f"{i:06d}.jsonl").read_bytes()
+        assert a == b
+
+
+def test_large_file_progress_updates(client, tmp_path):
+    """Regression: progress callbacks during the initial check of files over 20,000 rows."""
+    import subprocess, sys
+    from conftest import REPO
+    subprocess.run([sys.executable, str(REPO / "sample-data" / "generate_sample_data.py"), "--contacts", "25000",
+                    "--out", str(tmp_path)], check=True, capture_output=True)
+    pid = new_project(client, "Large Ltd")
+    fid = upload(client, pid, tmp_path / "contacts_export.csv")
+    work()
+    f = client.get(f"/api/files/{fid}").json()
+    assert f["status"] == "questions" and f["rows"] == 25000 and f["progress_done"] == 25000
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    assert client.get(f"/api/runs/{rid}").json()["status"] == "review"

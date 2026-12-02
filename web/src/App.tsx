@@ -1,0 +1,72 @@
+import { useEffect } from "react";
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, setUnauthorisedHandler } from "./api/client";
+import { Spinner } from "./components/ui";
+import FeedbackButton from "./components/FeedbackButton";
+import LoginPage from "./pages/LoginPage";
+import ProjectsPage from "./pages/ProjectsPage";
+import ProjectPage from "./pages/ProjectPage";
+import FilePage from "./pages/FilePage";
+import ExplainPage from "./pages/ExplainPage";
+
+function Layout({ children, email }: { children: React.ReactNode; email: string }) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const signOut = async () => {
+    await api("/auth/logout", { method: "POST" }).catch(() => {});
+    qc.clear();
+    navigate("/login");
+  };
+  return (
+    <div className="min-h-screen">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
+          <Link to="/" className="flex items-center gap-2 text-lg font-bold text-brand-800">
+            <span aria-hidden className="grid h-8 w-8 place-items-center rounded-lg bg-brand-600 text-white">⇪</span>
+            Data Importer
+          </Link>
+          <div className="flex items-center gap-2 text-sm">
+            <FeedbackButton />
+            <span className="hidden text-slate-600 sm:inline">{email}</span>
+            <button onClick={signOut} className="rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100">Sign out</button>
+          </div>
+        </div>
+      </header>
+      <main id="main" className="mx-auto max-w-6xl px-4 py-8">{children}</main>
+    </div>
+  );
+}
+
+export default function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const qc = useQueryClient();
+  useEffect(() => {
+    setUnauthorisedHandler(() => {
+      qc.clear();
+      if (!location.pathname.startsWith("/login")) navigate("/login", { replace: true });
+    });
+  }, [navigate, location.pathname, qc]);
+
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api<{ email: string }>("/auth/me"), retry: false,
+    enabled: !location.pathname.startsWith("/login") });
+
+  if (location.pathname.startsWith("/login")) {
+    return <Routes><Route path="/login" element={<LoginPage />} /></Routes>;
+  }
+  if (me.isLoading) return <div className="p-8"><Spinner /></div>;
+  if (me.isError) return <Navigate to="/login" replace />;
+  return (
+    <Layout email={me.data!.email}>
+      <Routes>
+        <Route path="/" element={<ProjectsPage />} />
+        <Route path="/projects/:projectId" element={<ProjectPage />} />
+        <Route path="/projects/:projectId/explain" element={<ExplainPage />} />
+        <Route path="/files/:fileId" element={<FilePage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Layout>
+  );
+}

@@ -1,0 +1,69 @@
+File,RecordID,Field,Input,ExpectedBehaviour
+contacts_export.csv,C-000169,Fullname,MR & MRS J SMITH,"Household, 2 people (Mr Smith, Mrs Smith), first names blank; initial J kept on salutation only; flagged"
+contacts_export.csv,C-000931,Fullname,"Smith, Jane",Person: Jane / Smith (comma = surname first); auto
+contacts_export.csv,C-000036,Fullname,SMITH John,Must NOT import as first name 'SMITH'. Review (or auto only via a proven caps-surname rule)
+contacts_export.csv,C-000204,Fullname,Taylor Grace,Contradicts first-name-first convention; not split; review
+contacts_export.csv,C-000125,Fullname,Mr James Thomas,Person: Mr / James / Thomas; auto (follows file convention)
+contacts_export.csv,C-000203,Fullname,John & Jane Brown,"Household, 2 people sharing surname Brown; auto"
+contacts_export.csv,C-000388,Fullname,John Smith & Jane Doe,2 people with separate surnames; auto
+contacts_export.csv,C-000638,Fullname,Dr A & Mr B Jones,"2 people: Dr A Jones, Mr B Jones (initials, no first names); auto"
+contacts_export.csv,C-000355,Fullname,Harbour View Lettings Ltd,Organisation; no person split; auto
+contacts_export.csv,C-000360,Fullname,Exors of the late Mrs M Taylor,Executors contact type; review
+contacts_export.csv,C-000727,Fullname,The Trustees of the R Patel Settlement,Organisation/trust; no person split
+contacts_export.csv,C-000158,Fullname,Occupier,Junk name; not imported or review
+contacts_export.csv,C-000531,Fullname,TBC,Junk name; not imported or review
+contacts_export.csv,C-000795,Fullname,test test,Junk/test record; not imported or review
+contacts_export.csv,C-000401,Fullname,07700 900555,Phone number in name field; junk; review
+contacts_export.csv,C-000181,Fullname,Mr & Mrs,"Titles only, no surname; review"
+contacts_export.csv,C-000929,Fullname,,Missing name; review
+contacts_export.csv,C-000739,Fullname,miss sarah o'brien-jones,Miss / Sarah / O'Brien-Jones (re-cased from lowercase)
+contacts_export.csv,C-000028,Fullname,MRS ANNE MACEY,Mrs / Anne / Macey; must NOT become 'MacEy'
+contacts_export.csv,C-000616,Fullname,Rev. Peter McDonald,Rev / Peter / McDonald; case preserved
+contacts_export.csv,C-000661,Fullname,Mx Alex Morgan,Mx / Alex / Morgan
+contacts_export.csv,C-000191,Fullname,Mr Llŷr Pritchard,Unicode preserved exactly: Llŷr
+contacts_export.csv,C-000590,Fullname,Mr Seán Ó Briain,"Unicode + particle preserved: first Seán, last Ó Briain"
+contacts_export.csv,C-000744,Fullname,Mr Pieter van der Berg,Last name 'van der Berg' (particle kept)
+contacts_export.csv,C-000647,Fullname,Mr John Smith Jr,Suffix Jr; last name Smith
+contacts_export.csv,C-000877,Fullname,Mrs Elizabeth Ward OBE,Suffix OBE; last name Ward
+contacts_export.csv,C-000497,Tel1,7700900456,Leading zero restored -> +447700900456 (rule-logged)
+contacts_export.csv,C-000803,Tel1,7.7009E+09,"Scientific notation: digits lost, unrecoverable; flag, do not import number"
+contacts_export.csv,C-000253,Tel1,+44 (0)7700 900789,-> +447700900789
+contacts_export.csv,C-000353,Tel1,07700900111 / 01632960222,"Split into 2 numbers: mobile +447700900111, landline +441632960222"
+contacts_export.csv,C-000131,Tel1,N/A,Treated as blank
+contacts_export.csv,C-000737,Email,JOHN.SMITH@EXAMPLE.COM,Valid; domain lower-cased
+contacts_export.csv,C-000383,Email,j.smith@gmial.com,"Likely typo: suggested only, NOT auto-fixed"
+contacts_export.csv,C-000990,Email,a.jones@example.com; b.jones@example.com,Split into 2 emails
+contacts_export.csv,C-000631,Email,not an email,Invalid; flagged; not imported
+contacts_export.csv,C-000361,PCode,sw1a1aa,-> SW1A 1AA
+contacts_export.csv,C-000848,Town,NR30 2AB,Postcode found in Town column; detected and moved/flagged
+contacts_export.csv,C-000915,PCode,ABC 123,Invalid postcode format; flagged
+contacts_export.csv,C-000881,Created,45124,Excel serial date -> 2023-07-17
+contacts_export.csv,C-000676,Created,2019-03-04,ISO date -> 2019-03-04 (unambiguous)
+contacts_export.csv,C-000700,Created,01/01/1900,Placeholder date; treated as blank + flagged
+contacts_export.csv,C-000219,Notes,"=HYPERLINK(""http://example.com"",""Click"")",CSV injection neutralised in output
+contacts_export.csv,C-000932,Notes,Paid by card 4111 1111 1111 1111 exp 12/27,Card-like number (Luhn-valid test number) flagged
+contacts_export.csv,C-000241,Notes,Rent agreed Â£950 pcm,Mojibake fixed: £950 pcm
+contacts_export.csv,C-000152,Notes,"Prefers calls after 6pm,
+has a dog, ""Biscuit""","Quoted field with comma, newline and quotes parsed as ONE field"
+contacts_export.csv,C-000174 + C-000175,Fullname,Mr Oliver Grant / Oliver Grant,"Likely duplicate (same email + phone); flag, never auto-merge"
+tenancies_export.csv,T-000097,EndDate,14/09/2022,End before start; review
+tenancies_export.csv,T-000555,EndDate,,Blank end date = periodic tenancy; VALID; no end date invented
+tenancies_export.csv,T-000095,EndDate,31/12/2099,Placeholder end date; treat as blank + flag
+tenancies_export.csv,T-000384,StartDate,01/01/1900,Placeholder start date; treat as blank + review
+tenancies_export.csv,T-000573,EndDate,14/03/2025,Length under 1 month; flag
+tenancies_export.csv,T-000057,EndDate,31/01/2024,Length over 5 years; flag
+tenancies_export.csv,T-000395,Status,Current,Status Current but end date in past; flag (likely periodic); status NOT changed
+tenancies_export.csv,T-000766,StartDate,01/04/24,Two-digit years; review unless unambiguous
+tenancies_export.csv,T-000670,StartDate,45383,Excel serial -> 2024-04-01
+tenancies_export.csv,T-000828,StartDate,01/04/2024,BST test: must stay 2024-04-01 (NOT 2024-03-31)
+tenancies_export.csv,T-000093,Rent,275 pw,"Amount 275, frequency weekly; NOT converted"
+tenancies_export.csv,T-000613,Rent,£150 pppw,"Amount 150, frequency per_person_weekly"
+tenancies_export.csv,T-000303,Rent,Â£950 pcm,"Mojibake fixed; amount 950, monthly"
+tenancies_export.csv,T-000623,Rent,1200,"Amount 1200, frequency unknown; review unless a column default is confirmed"
+tenancies_export.csv,T-000582,Rent,TBC,Unresolved; review
+tenancies_export.csv,T-000790,Deposit,"£2,500.00","Deposit above 5 weeks' rent (~£1,153.85); warning only"
+tenancies_export.csv,T-000593,DepositScheme,Barclays,Unknown scheme; other/review
+tenancies_export.csv,T-000119,TenantRefs,C-999999,Tenant ref not found in contacts (orphan); flag
+tenancies_export.csv,T-000195,Status,Periodic,"Status 'Periodic': map via synonym to current + is_periodic, else review"
+tenancies_export.csv,T-000411,PropertyPostcode,nr302ab,-> NR30 2AB
+tenancies_export.csv,T-000001 + T-000002,StartDate,15/09/2022-14/09/2023 vs 15/03/2023-14/03/2024,Overlapping tenancies on same property; flag

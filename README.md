@@ -39,6 +39,15 @@ docker compose exec api python -m api.scripts.create_user you@yourcompany.co.uk 
 Put a TLS-terminating proxy in front of `api` (cookies are `Secure`), host in a UK region, and use an encrypted volume for `importdata`.
 Schedule `docker compose exec api python -m api.scripts.cleanup` daily. It deletes files for projects marked complete more than `RETENTION_DAYS` ago.
 
+### Single small server (DigitalOcean droplet)
+`deploy/` has everything for one Ubuntu 24.04 droplet: paste `deploy/digitalocean-user-data.sh` into **User data** when creating it.
+It adds swap, installs Docker, sets up the firewall and makes a read-only GitHub deploy key on the server.
+Once that public key is added to the repo's **Deploy keys**, it clones the repo and runs `deploy/install.sh`, which starts Postgres, the API, the worker and Caddy (automatic HTTPS) at `https://<server-ip-with-dashes>.sslip.io`.
+- Create a login (in the droplet console): `cd /opt/importer && bash deploy/create-login.sh you@yourcompany.co.uk`
+- Update to the latest code: `cd /opt/importer && git pull && bash deploy/install.sh`
+- Use your own domain: point an A record at the server, set `SITE_ADDRESS` in `/opt/importer/.env`, then re-run `install.sh`.
+- `TEST_MODE=1` in `.env` accepts the sample data's fake phone numbers. **Set it to 0 before using real customer data.**
+
 ### Local development
 Requires Python 3.12+, Node 22, and PostgreSQL 16 running locally (`postgres` user, trust auth, databases `importer` and `importer_test`).
 ```bash

@@ -1,0 +1,8 @@
+# SITE_ADDRESS comes from /opt/importer/.env (default: <server-ip>.sslip.io, which gives free HTTPS without a domain)
+{$SITE_ADDRESS} {
+	encode gzip
+	reverse_proxy api:8000
+	request_body {
+		max_size 200MB
+	}
+}

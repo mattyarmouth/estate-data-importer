@@ -1,0 +1,25 @@
+# Overlay for a single small server: Caddy (automatic HTTPS) in front, API not exposed directly,
+# and memory settings that fit a 1 GB droplet.
+services:
+  postgres:
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=30", "-c", "work_mem=4MB"]
+  api:
+    ports: !reset []
+    environment:
+      IMPORTER_ALLOW_TEST_PHONE_RANGES: ${TEST_MODE:-0}
+      MAX_UPLOAD_BYTES: "209715200"
+  worker:
+    environment:
+      IMPORTER_ALLOW_TEST_PHONE_RANGES: ${TEST_MODE:-0}
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [api]
+    restart: unless-stopped
+volumes:
+  caddy_data:

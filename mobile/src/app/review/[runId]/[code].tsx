@@ -12,6 +12,7 @@ import { ItemCard } from "@/components/review/ItemCard";
 import { ReviewProvider, useReview } from "@/components/review/ReviewContext";
 import { ErrorView } from "@/components/ErrorView";
 import { UpdateBanner } from "@/components/UpdateBanner";
+import { qk } from "@/lib/queryKeys";
 
 const TABS = [["undecided", "Waiting"], ["decided", "Decided"], ["ai", "By AI"], ["all", "All"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -39,7 +40,7 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
   const [error, setError] = useState<string | null>(null);
   // more load as you scroll to the end; no paging buttons
   const data = useInfiniteQuery({
-    queryKey: ["values", runId, code, tab, search],
+    queryKey: qk.valuesList(runId, code, tab, search),
     initialPageParam: 1,
     queryFn: ({ signal, pageParam }) =>
       api<ValuesPage>(`/runs/${runId}/issues/${code}?status=${tab}&page=${pageParam}&page_size=30&q=${encodeURIComponent(search)}`, { signal }),

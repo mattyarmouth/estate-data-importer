@@ -5,12 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { api, Hit } from "@/lib/api";
 import { Button, C, Field, Loading, Screen, T, Icon } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 export default function FindRecord() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [text, setText] = useState("");
   const [q, setQ] = useState("");
-  const hits = useQuery({ queryKey: ["explain", id, q], enabled: q.length >= 2, queryFn: ({ signal }) => api<Hit[]>(`/projects/${id}/explain?q=${encodeURIComponent(q)}`, { signal }) });
+  const hits = useQuery({ queryKey: qk.explain(id, q), enabled: q.length >= 2, queryFn: ({ signal }) => api<Hit[]>(`/projects/${id}/explain?q=${encodeURIComponent(q)}`, { signal }) });
   const router = useRouter();
   const search = () => setQ(text.trim());
   return (

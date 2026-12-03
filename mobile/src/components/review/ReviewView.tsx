@@ -13,6 +13,7 @@ import { IssueCard } from "./IssueCard";
 import { ReviewProvider, useReview } from "./ReviewContext";
 import { ErrorView } from "../ErrorView";
 import { UpdateBanner } from "../UpdateBanner";
+import { qk } from "@/lib/queryKeys";
 
 
 export default function ReviewView({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
@@ -65,9 +66,9 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   const insets = useSafeAreaInsets();
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const needsY = useRef(0);
-  const review = useQuery({ queryKey: ["review", runId], queryFn: ({ signal }) => api<Review>(`/runs/${runId}/issues`, { signal }) });
-  const ai = useQuery({ queryKey: ["ai", runId], queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }) });
-  const groups = useQuery({ queryKey: ["groups", runId], queryFn: ({ signal }) => api<RecentGroup[]>(`/runs/${runId}/decision-groups`, { signal }) });
+  const review = useQuery({ queryKey: qk.review(runId), queryFn: ({ signal }) => api<Review>(`/runs/${runId}/issues`, { signal }) });
+  const ai = useQuery({ queryKey: qk.ai(runId), queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }) });
+  const groups = useQuery({ queryKey: qk.groups(runId), queryFn: ({ signal }) => api<RecentGroup[]>(`/runs/${runId}/decision-groups`, { signal }) });
   const { applyRecommendations, undo, refresh } = useReview();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

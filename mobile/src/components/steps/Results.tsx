@@ -7,6 +7,7 @@ import { downloadAndShare } from "@/lib/download";
 import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Loading, ProgressBar, SplitBar, T } from "../ui";
 import { ErrorView } from "../ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 const KIND: Record<string, { title: string; text: string }> = {
   import: { title: "Import file", text: "Load this into our software. Don't open and save it in Excel first." },
@@ -32,7 +33,7 @@ function Bars({ items }: { items: { text: string; count: number }[] }) {
 }
 
 export default function Results({ runId, onBackToReview, onFind }: { runId: number; onBackToReview: () => void; onFind: () => void }) {
-  const res = useQuery({ queryKey: ["results", runId], queryFn: ({ signal }) => api<ResultsData>(`/runs/${runId}/results`, { signal }) });
+  const res = useQuery({ queryKey: qk.results(runId), queryFn: ({ signal }) => api<ResultsData>(`/runs/${runId}/results`, { signal }) });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [got, setGot] = useState(0);

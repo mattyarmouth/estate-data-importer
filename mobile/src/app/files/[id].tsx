@@ -10,6 +10,7 @@ import Questions from "@/components/steps/Questions";
 import Results from "@/components/steps/Results";
 import ReviewView from "@/components/review/ReviewView";
 import { ErrorView } from "@/components/ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 const STEPS = ["Upload", "Columns", "Confirm", "Review", "Download"];
 const stepIndex = (s: string) => ({ checking: 0, mapping: 1, questions: 2, processing: 2, review: 3, exporting: 4, done: 4 } as Record<string, number>)[s] ?? 0;
@@ -34,10 +35,10 @@ export default function FileScreen() {
   const [editMapping, setEditMapping] = useState(false);
   const [backToReview, setBackToReview] = useState(false);
   const file = useQuery({
-    queryKey: ["file", id], queryFn: ({ signal }) => api<FileInfo>(`/files/${id}`, { signal }),
+    queryKey: qk.file(id), queryFn: ({ signal }) => api<FileInfo>(`/files/${id}`, { signal }),
     refetchInterval: (q) => (q.state.data && BUSY.includes(q.state.data.status) ? 1500 : false),
   });
-  const refresh = () => { qc.invalidateQueries({ queryKey: ["file", id] }); qc.invalidateQueries({ queryKey: ["project"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: qk.file(id) }); qc.invalidateQueries({ queryKey: qk.anyProject() }); };
 
   if (file.isLoading) return <Screen><Skeleton rows={2} label="Loading the file" /></Screen>;
   if (!file.data) return <Screen><ErrorView error={file.error} fallback="We couldn't find that file." onRetry={() => file.refetch()} /></Screen>;

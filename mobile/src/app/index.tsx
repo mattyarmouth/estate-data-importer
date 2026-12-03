@@ -9,6 +9,7 @@ import { Alert, Button, C, Card, Confirm, Field, Screen, Sheet, Skeleton, T, Til
 import { ErrorView } from "@/components/ErrorView";
 import { useLock } from "@/lib/lock";
 import { ObserveInteractiveMarker } from "expo-observe";
+import { qk } from "@/lib/queryKeys";
 
 const LIGHT: Record<string, { color: string; text: string }> = {
   green: { color: C.good, text: "All done" }, amber: { color: C.warning, text: "Needs you" },
@@ -18,7 +19,7 @@ const LIGHT: Record<string, { color: string; text: string }> = {
 export default function Projects() {
   const router = useRouter();
   const { signOut, email } = useAuth();
-  const projects = useQuery({ queryKey: ["projects"], queryFn: ({ signal }) => api<ProjectSummary[]>("/projects", { signal }) });
+  const projects = useQuery({ queryKey: qk.projects(), queryFn: ({ signal }) => api<ProjectSummary[]>("/projects", { signal }) });
   const [creating, setCreating] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
   const [name, setName] = useState("");

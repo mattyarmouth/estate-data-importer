@@ -7,6 +7,7 @@ import { n } from "@/shared/format";
 import { Button, C, Loading, Pill, T, Icon } from "../ui";
 import { ItemCard } from "./ItemCard";
 import { useReview } from "./ReviewContext";
+import { qk } from "@/lib/queryKeys";
 
 const INLINE = 3;
 
@@ -23,7 +24,7 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
   const [error, setError] = useState<string | null>(null);
   const waiting = group.undecided_records;
   const preview = useQuery({
-    queryKey: ["values", runId, group.code, "inline", waiting], enabled: waiting > 0,
+    queryKey: qk.valuesInline(runId, group.code, waiting), enabled: waiting > 0,
     queryFn: ({ signal }) => api<ValuesPage>(`/runs/${runId}/issues/${group.code}?status=undecided&page=1&page_size=${INLINE}`, { signal }),
   });
   const rec = group.recommendation;

@@ -5,6 +5,7 @@ import { api, ApiError, DecisionReply, ValuesPage } from "@/lib/api";
 import { feel } from "@/lib/haptics";
 import { failed } from "@/lib/telemetry";
 import { C, Confirm, Icon } from "../ui";
+import { afterDecision, qk } from "@/lib/queryKeys";
 
 export type Result = { ok: true; message: string } | { ok: false; error: string };
 type Ctx = {
@@ -36,7 +37,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const refresh = useCallback(async () => {
-    await Promise.all(["review", "values", "ai", "file", "groups"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+    await Promise.all(afterDecision(runId).map((queryKey) => qc.invalidateQueries({ queryKey })));
   }, [qc]);
 
   /** Show the change straight away on every list holding the items; the server's answer then confirms or undoes it.
@@ -47,7 +48,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
     // "apply our recommendations" for a whole group (or everything) names no items: it covers every undecided one
     const all = !!body.all_undecided || (kind === "recommend" && !fps?.length);
     if (!fps?.length && !all) return;
-    await qc.cancelQueries({ queryKey: ["values"] });   // a refresh already on its way mustn't overwrite this
+    await qc.cancelQueries({ queryKey: qk.values(runId, code) });   // a refresh already on its way mustn't overwrite this
     const hits = (i: ValuesPage["items"][number]) => (all ? !i.decision : !!fps?.includes(i.fingerprint));
     const decided = (page: ValuesPage, action: string, value: string | null) => ({
       action, label: page.options.find((o) => o.id === action)?.label ?? action, value, source: "person" as const, reason: null,
@@ -62,7 +63,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
         return { ...i, decision: decided(page, body.action as string, (body.value as string | undefined) ?? null) };
       }),
     });
-    qc.setQueriesData<ValuesPage | InfiniteData<ValuesPage>>({ queryKey: ["values", runId, ...(code ? [code] : [])] }, (old) => {
+    qc.setQueriesData<ValuesPage | InfiniteData<ValuesPage>>({ queryKey: qk.values(runId, code) }, (old) => {
       if (!old) return old;
       return "pages" in old ? { ...old, pages: old.pages.map(mark) } : mark(old);
     });

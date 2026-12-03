@@ -8,6 +8,7 @@ import { BUSY, longDate, n, STATUS_TEXT } from "@/shared/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
 import { Alert, Button, C, Card, Confirm, Pill, ProgressBar, Row, Screen, Skeleton, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 const tone = (status: string) => (status === "failed" ? "red" : status === "done" ? "green" : ["review", "mapping", "questions"].includes(status) ? "amber" : "grey");
 
@@ -16,7 +17,7 @@ export default function ProjectScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const project = useQuery({
-    queryKey: ["project", id], queryFn: ({ signal }) => api<Project>(`/projects/${id}`, { signal }),
+    queryKey: qk.project(id), queryFn: ({ signal }) => api<Project>(`/projects/${id}`, { signal }),
     refetchInterval: (q) => (q.state.data?.files.some((f) => BUSY.includes(f.status)) ? 2000 : false),
   });
   const [uploading, setUploading] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export default function ProjectScreen() {
     cancelUpload.current = ctl;
     try {
       const r = await uploadTo(id, picked, { onProgress: setProgress, signal: ctl.signal });
-      qc.invalidateQueries({ queryKey: ["project", id] });
+      qc.invalidateQueries({ queryKey: qk.project(id) });
       router.push(`/files/${r.id}`);
     } catch (e) {
       if (!ctl.signal.aborted) { setError(errorText(e, "The upload failed. Please try again.")); failed("upload", e); }
@@ -49,7 +50,7 @@ export default function ProjectScreen() {
     setConfirmFinish(false); setError(null); setSaving(true);
     try {
       await api(`/projects/${id}`, { method: "PATCH", body: { completed } });
-      await Promise.all([project.refetch(), qc.invalidateQueries({ queryKey: ["projects"] })]);
+      await Promise.all([project.refetch(), qc.invalidateQueries({ queryKey: qk.projects() })]);
     } catch (e) { setError(errorText(e)); } finally { setSaving(false); }
   };
 

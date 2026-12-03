@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api, errorText, MappingData } from "@/lib/api";
 import { Alert, Button, C, Card, Checkbox, Field, Loading, ProgressBar, Select, T } from "../ui";
 import { ErrorView } from "../ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 /** Tell us what each column in the customer's file contains – one card per column. */
 export default function Mapping({ fileId, onDone, onCancel }: { fileId: number; onDone: () => void; onCancel?: () => void }) {
-  const data = useQuery({ queryKey: ["mapping", fileId], queryFn: ({ signal }) => api<MappingData>(`/files/${fileId}/mapping`, { signal }) });
+  const data = useQuery({ queryKey: qk.mapping(fileId), queryFn: ({ signal }) => api<MappingData>(`/files/${fileId}/mapping`, { signal }) });
   const [edited, setMapping] = useState<Record<string, string> | null>(null);
   const [save, setSave] = useState(false);
   const [recipe, setRecipe] = useState("");

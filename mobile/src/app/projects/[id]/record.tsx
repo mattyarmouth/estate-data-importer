@@ -5,12 +5,13 @@ import { api, RecordDetail } from "@/lib/api";
 import { n } from "@/shared/format";
 import { C, Card, Icon, Loading, Pill, Screen, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 /** One record: where it came from and everything that happened to it. Its own screen, so Back returns to the search. */
 export default function Record() {
   const { run, row } = useLocalSearchParams<{ id: string; run: string; row: string }>();
   const detail = useQuery({
-    queryKey: ["record", run, row],
+    queryKey: qk.record(run, row),
     queryFn: ({ signal }) => api<RecordDetail>(`/runs/${run}/records/${row}`, { signal }),
   });
   return (

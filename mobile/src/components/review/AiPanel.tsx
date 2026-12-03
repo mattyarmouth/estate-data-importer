@@ -6,6 +6,7 @@ import { AiGroup, AiOverview, AiStatus, api, errorText } from "@/lib/api";
 import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Confirm, ProgressBar, SplitBar, T, Tile, MONO } from "../ui";
 import { reviewHref } from "./IssueCard";
+import { afterDecision, qk } from "@/lib/queryKeys";
 
 const MODEL_NAMES: Record<string, string> = {
   "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-haiku-5-5": "Claude Haiku 5.5", "claude-opus-5-5": "Claude Opus 5.5",
@@ -22,7 +23,7 @@ const violetCard = { borderColor: C.violetLine, backgroundColor: C.violetSoft };
 export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecisions: () => void }) {
   const qc = useQueryClient();
   const status = useQuery({
-    queryKey: ["ai", runId], queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }),
+    queryKey: qk.ai(runId), queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }),
     refetchInterval: (q) => (["queued", "running"].includes(q.state.data?.latest?.status ?? "") ? 1500 : false),
   });
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecis
     if (running) wasRunning.current = true;
     else if (wasRunning.current && latest) {
       wasRunning.current = false;
-      ["review", "values"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+      [qk.review(runId), qk.values(runId)].forEach((queryKey) => qc.invalidateQueries({ queryKey }));
     }
   }, [running, latest, qc]);
 
@@ -42,7 +43,7 @@ export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecis
     setError(null); setStarting(true);
     try {
       await api(`/runs/${runId}/ai`, { method: "POST" });
-      await qc.invalidateQueries({ queryKey: ["ai", runId] });
+      await qc.invalidateQueries({ queryKey: qk.ai(runId) });
     } catch (e) { setError(errorText(e)); } finally { setStarting(false); }
   };
   if (!status.data?.eligible) return null;
@@ -108,7 +109,7 @@ function Overview({ ov, runId, modelName, onGoToDecisions }: { ov: AiOverview; r
     } catch (e) {
       setMessage({ ok: false, text: errorText(e) });
     }
-    ["ai", "review", "values"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+    afterDecision(runId).forEach((queryKey) => qc.invalidateQueries({ queryKey }));
   };
   if (ov.status === "failed") {
     return <Alert kind="warning" title="AI sorting didn't finish">{`${ov.error ?? ""} ${ov.by_rules > 0 && !ov.rules_undone ? `Our rules still sorted ${plural(ov.by_rules, "contact", "contacts")}.` : ""}`.trim()}</Alert>;

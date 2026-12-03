@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { api, errorText, QuestionsData } from "@/lib/api";
 import { Alert, Button, C, Card, Loading, Radio, T } from "../ui";
 import { ErrorView } from "../ErrorView";
+import { qk } from "@/lib/queryKeys";
 
 /** What we worked out about the file, and anything we need the person to confirm before processing. */
 export default function Questions({ fileId, onStarted, onChangeMapping }: { fileId: number; onStarted: () => void; onChangeMapping: () => void }) {
-  const q = useQuery({ queryKey: ["questions", fileId], queryFn: ({ signal }) => api<QuestionsData>(`/files/${fileId}/questions`, { signal }) });
+  const q = useQuery({ queryKey: qk.questions(fileId), queryFn: ({ signal }) => api<QuestionsData>(`/files/${fileId}/questions`, { signal }) });
   const [picked, setAnswers] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

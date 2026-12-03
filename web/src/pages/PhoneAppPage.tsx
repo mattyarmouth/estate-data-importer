@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import qrcode from "qrcode-generator";
 import { api, PhoneApp } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
+import { SignedInDevices } from "../components/SignedInDevices";
 
 
 /** A QR code drawn as one SVG path, so a phone can open a link shown on a computer screen. */
@@ -102,6 +103,8 @@ export default function PhoneAppPage() {
           )}
         </Card>
       </div>
+
+      <SignedInDevices />
 
       <Card>
         <h2 className="text-lg font-semibold">Share it with a colleague</h2>

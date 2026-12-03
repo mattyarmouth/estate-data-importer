@@ -7,6 +7,8 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { connectQueriesToDevice } from "@/lib/lifecycle";
+import { clearDownloads } from "@/lib/download";
+import { LockProvider } from "@/lib/lock";
 import { Button, C, Loading, T } from "@/components/ui";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 5_000 } } });
@@ -51,13 +53,16 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 
 export default function RootLayout() {
   useEffect(() => connectQueriesToDevice(), []);
+  useEffect(() => clearDownloads(), []);
   return (
     <SafeAreaProvider>
       <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
-          <StatusBar style="dark" />
-          <Navigator />
+          <LockProvider>
+            <StatusBar style="dark" />
+            <Navigator />
+          </LockProvider>
         </AuthProvider>
       </QueryClientProvider>
       </KeyboardProvider>

@@ -26,3 +26,14 @@ export const STATUS_TEXT: Record<string, string> = {
   review: "Ready for review", exporting: "Creating import files", done: "Import files ready", failed: "Problem with this file",
 };
 export const BUSY = ["checking", "processing", "exporting"];
+
+/** "just now", "5 minutes ago", "3 hours ago", "yesterday", "12 days ago" */
+export function ago(iso: string, now: number = Date.now()): string {
+  const mins = Math.round((now - Date.parse(iso)) / 60_000);
+  if (mins < 2) return "just now";
+  if (mins < 60) return `${mins} minutes ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return hours === 1 ? "an hour ago" : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  return days === 1 ? "yesterday" : `${days} days ago`;
+}

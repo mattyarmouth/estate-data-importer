@@ -1,4 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { Platform } from "react-native";
+import * as Device from "expo-device";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
 import { storage } from "./storage";
@@ -12,6 +14,12 @@ const AuthCtx = createContext<Auth | null>(null);
 export const useAuth = () => useContext(AuthCtx)!;
 
 const K_TOKEN = "importer.token", K_SERVER = "importer.server", K_EMAIL = "importer.email";
+
+/** What the website's "Where you're signed in" list calls this phone: its own name if it has one ("Jo's Pixel"). */
+export function thisDeviceName(): string {
+  if (Platform.OS === "web") return "Phone app (web preview)";
+  return (Device.deviceName || [Device.manufacturer, Device.modelName].filter(Boolean).join(" ") || "A phone").slice(0, 100);
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
@@ -52,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (srv: string, mail: string, password: string) => {
     const s = normaliseServer(srv || DEFAULT_SERVER);
     configure(s, null);
-    const r = await api<{ token: string }>("/auth/login", { method: "POST", body: { email: mail.trim(), password, app: true } });
+    const r = await api<{ token: string }>("/auth/login", { method: "POST", body: { email: mail.trim(), password, app: true, device_name: thisDeviceName() } });
     configure(s, r.token);
     await Promise.all([storage.set(K_TOKEN, r.token), storage.set(K_SERVER, s), storage.set(K_EMAIL, mail.trim())]);
     setServer(s);

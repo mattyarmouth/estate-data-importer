@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { useEffect } from "react";
 import { Text } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider, useAuth } from "../lib/auth";
@@ -12,12 +13,13 @@ jest.mock("../lib/storage", () => ({
 const mockApi = jest.fn();
 jest.mock("../lib/api", () => ({ ...jest.requireActual("../lib/api"), api: (...a: unknown[]) => mockApi(...a) }));
 
-let auth: ReturnType<typeof useAuth>;
-function Who() {
-  auth = useAuth();
-  return <Text>{auth.ready ? (auth.signedIn ? `in as ${auth.email} on ${auth.server}` : "out") : "starting"}</Text>;
+const seen: { auth?: ReturnType<typeof useAuth> } = {};
+function Who({ onAuth }: { onAuth: (a: ReturnType<typeof useAuth>) => void }) {
+  const a = useAuth();
+  useEffect(() => onAuth(a));
+  return <Text>{a.ready ? (a.signedIn ? `in as ${a.email} on ${a.server}` : "out") : "starting"}</Text>;
 }
-const start = () => render(<QueryClientProvider client={new QueryClient()}><AuthProvider><Who /></AuthProvider></QueryClientProvider>);
+const start = () => render(<QueryClientProvider client={new QueryClient()}><AuthProvider><Who onAuth={(a) => { seen.auth = a; }} /></AuthProvider></QueryClientProvider>);
 
 beforeEach(() => { mockApi.mockReset(); mockStore["importer.token"] = "tok"; });
 
@@ -45,13 +47,13 @@ test("signing in keeps the token, server and email; signing out forgets the toke
   await start();
   await waitFor(() => expect(screen.getByText("out")).toBeTruthy());
   mockApi.mockResolvedValueOnce({ token: "new-token" });
-  await act(() => auth.signIn("importer.example ", " jo@agency.test ", "pw"));
-  expect(mockApi).toHaveBeenCalledWith("/auth/login", { method: "POST", body: { email: "jo@agency.test", password: "pw", app: true } });
+  await act(() => seen.auth!.signIn("importer.example ", " jo@agency.test ", "pw"));
+  expect(mockApi).toHaveBeenCalledWith("/auth/login", { method: "POST", body: { email: "jo@agency.test", password: "pw", app: true, device_name: expect.any(String) } });
   expect(mockStore["importer.token"]).toBe("new-token");
   expect(mockStore["importer.server"]).toBe("https://importer.example");
   expect(screen.getByText("in as jo@agency.test on https://importer.example")).toBeTruthy();
   mockApi.mockResolvedValueOnce(null);
-  await act(() => auth.signOut());
+  await act(() => seen.auth!.signOut());
   expect(mockStore["importer.token"]).toBeNull();
   expect(screen.getByText("out")).toBeTruthy();
 });

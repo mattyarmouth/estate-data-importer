@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Switch, Text, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, ProjectSummary } from "@/lib/api";
@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { n } from "@/shared/format";
 import { Alert, Button, C, Card, Field, Loading, Screen, Sheet, T, Tile } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
+import { useLock } from "@/lib/lock";
 
 const LIGHT: Record<string, { color: string; text: string }> = {
   green: { color: "#10b981", text: "All done" }, amber: { color: "#fbbf24", text: "Needs you" },
@@ -81,6 +82,7 @@ export default function Projects() {
           </View>
         </View>
       ))}
+      <ThisPhone />
       <Sheet open={creating} title="New customer onboarding" onClose={() => setCreating(false)}>
         <Field label="Customer name" value={name} onChangeText={setName} autoCapitalize="words" placeholder="e.g. Smith & Co Lettings" autoFocus />
         <Field label="Their old system (optional)" value={source} onChangeText={setSource} autoCapitalize="words" placeholder="e.g. Reapit" />
@@ -88,5 +90,34 @@ export default function Projects() {
         <Button title={busy ? "Creating…" : "Create project"} onPress={create} disabled={busy || !name.trim()} full />
       </Sheet>
     </Screen>
+  );
+}
+
+/** Settings for this phone: the optional fingerprint/face lock, and where to sign it out remotely. */
+function ThisPhone() {
+  const { available, enabled, setEnabled } = useLock();
+  const { server } = useAuth();
+  const [note, setNote] = useState<string | null>(null);
+  return (
+    <View style={{ gap: 8, marginTop: 8 }}>
+      <Text style={T.h2} accessibilityRole="header">This phone</Text>
+      <Card>
+        {available ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={T.h3}>Lock with fingerprint or face</Text>
+              <Text style={T.small}>Asks when the app opens, and after a minute away.</Text>
+            </View>
+            <Switch value={enabled} accessibilityLabel="Lock with fingerprint or face"
+              trackColor={{ true: C.brand, false: C.line }}
+              onValueChange={async (on) => setNote(await setEnabled(on))} />
+          </View>
+        ) : Platform.OS !== "web" ? (
+          <Text style={T.small}>To lock the app with your fingerprint or face, set one up in your phone's settings first.</Text>
+        ) : null}
+        {note && <Alert kind="warning">{note}</Alert>}
+        <Text style={T.small}>Stays signed in for 30 days after you last use it. If this phone is lost, sign it out from the website: {server.replace(/^https?:\/\//, "")}/phone-app.</Text>
+      </Card>
+    </View>
   );
 }

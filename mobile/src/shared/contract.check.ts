@@ -1,6 +1,6 @@
 // GENERATED from shared/contract/responses.json by scripts/sync-shared.mjs – edit the original, then run: node scripts/sync-shared.mjs
 // Real server responses. If this file doesn't type-check, the server and shared/api-types.ts disagree.
-import type { AiStatus, FileInfo, Hit, LeftOut, MappingData, Me, PhoneApp, Project, ProjectSummary, QuestionsData, RecentGroup, RecordDetail, Results, Review, Run, ValuesPage } from "./api-types";
+import type { AiStatus, Device, FileInfo, Hit, LeftOut, MappingData, Me, PhoneApp, Project, ProjectSummary, QuestionsData, RecentGroup, RecordDetail, Results, Review, Run, ValuesPage } from "./api-types";
 
 export const recorded = {
   me: {
@@ -8,11 +8,31 @@ export const recorded = {
     "id": 1,
     "role": "user"
   } satisfies Me,
+  devices: [
+    {
+      "current": false,
+      "expires_at": "2027-01-02T21:22:07.084894+00:00",
+      "id": 2,
+      "kind": "phone",
+      "last_used_at": "2026-12-03T21:22:07.084900+00:00",
+      "name": "Pixel",
+      "signed_in_at": "2026-12-03T21:22:07.087187+00:00"
+    },
+    {
+      "current": true,
+      "expires_at": "2026-12-04T05:22:06.962372+00:00",
+      "id": 1,
+      "kind": "browser",
+      "last_used_at": "2026-12-03T21:22:06.962378+00:00",
+      "name": "A browser",
+      "signed_in_at": "2026-12-03T21:22:06.966944+00:00"
+    }
+  ] satisfies Device[],
   projects: [
     {
       "completed": false,
       "contacts": 1021,
-      "created_at": "2026-12-03T21:02:57.005094+00:00",
+      "created_at": "2026-12-03T21:22:07.125401+00:00",
       "files": 4,
       "files_done": 1,
       "id": 1,
@@ -27,7 +47,7 @@ export const recorded = {
     "deletes_on": null,
     "files": [
       {
-        "created_at": "2026-12-03T21:02:57.250419+00:00",
+        "created_at": "2026-12-03T21:22:07.338229+00:00",
         "error": null,
         "export": null,
         "id": 4,
@@ -42,7 +62,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:02:57.053489+00:00",
+        "created_at": "2026-12-03T21:22:07.177278+00:00",
         "error": null,
         "export": {
           "error": null,
@@ -73,7 +93,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:02:57.038885+00:00",
+        "created_at": "2026-12-03T21:22:07.163279+00:00",
         "error": null,
         "export": null,
         "id": 2,
@@ -88,7 +108,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:02:57.021752+00:00",
+        "created_at": "2026-12-03T21:22:07.142759+00:00",
         "error": null,
         "export": null,
         "id": 1,
@@ -110,7 +130,7 @@ export const recorded = {
     "source_system": "OldCRM"
   } satisfies Project,
   file: {
-    "created_at": "2026-12-03T21:02:57.053489+00:00",
+    "created_at": "2026-12-03T21:22:07.177278+00:00",
     "error": null,
     "export": {
       "error": null,
@@ -360,13 +380,13 @@ export const recorded = {
           },
           {
             "count": 1,
-            "reference": "C-000902",
-            "value": "07700900632"
+            "reference": "C-000626",
+            "value": "01632960784"
           },
           {
             "count": 1,
-            "reference": "C-001000",
-            "value": "07700900825"
+            "reference": "C-000708",
+            "value": "07700900583"
           },
           {
             "count": 1,
@@ -375,8 +395,8 @@ export const recorded = {
           },
           {
             "count": 1,
-            "reference": "C-000934",
-            "value": "07700900248"
+            "reference": "C-000817",
+            "value": "07700900261"
           }
         ],
         "needs_decision": false,
@@ -720,13 +740,8 @@ export const recorded = {
         "examples": [
           {
             "count": 1,
-            "reference": "C-000531",
-            "value": "TBC"
-          },
-          {
-            "count": 1,
-            "reference": "C-000795",
-            "value": "test test"
+            "reference": "C-000158",
+            "value": "Occupier"
           },
           {
             "count": 1,
@@ -735,8 +750,13 @@ export const recorded = {
           },
           {
             "count": 1,
-            "reference": "C-000158",
-            "value": "Occupier"
+            "reference": "C-000531",
+            "value": "TBC"
+          },
+          {
+            "count": 1,
+            "reference": "C-000795",
+            "value": "test test"
           }
         ],
         "needs_decision": false,
@@ -1040,49 +1060,49 @@ export const recorded = {
   } satisfies LeftOut,
   decision_groups: [
     {
-      "at": "2026-12-03T21:02:57.760312+00:00",
+      "at": "2026-12-03T21:22:07.830550+00:00",
       "choice": "Leave out",
-      "group_id": "9d5e295b-ecfc-4317-b2d0-c06bcb4663b7",
+      "group_id": "82837a05-7108-4fb5-9571-7397a5b55118",
       "records": 4,
       "source": "person",
       "title": "Not a real name (like 'Occupier' or 'TBC')"
     },
     {
-      "at": "2026-12-03T21:02:57.715023+00:00",
-      "choice": "Keep both",
-      "group_id": "ef1f72ae-9a12-4466-94fa-12486bc1a444",
-      "records": 8,
-      "source": "rule",
-      "title": "Contacts might be duplicates"
-    },
-    {
-      "at": "2026-12-03T21:02:57.711564+00:00",
+      "at": "2026-12-03T21:22:07.779527+00:00",
       "choice": "Leave the postcode blank",
-      "group_id": "ef1f72ae-9a12-4466-94fa-12486bc1a444",
+      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
       "records": 1,
       "source": "rule",
       "title": "Postcodes aren't valid UK postcodes"
     },
     {
-      "at": "2026-12-03T21:02:57.709239+00:00",
+      "at": "2026-12-03T21:22:07.776346+00:00",
+      "choice": "Keep both",
+      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
+      "records": 8,
+      "source": "rule",
+      "title": "Contacts might be duplicates"
+    },
+    {
+      "at": "2026-12-03T21:22:07.767269+00:00",
       "choice": "Keep as it is",
-      "group_id": "ef1f72ae-9a12-4466-94fa-12486bc1a444",
+      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
       "records": 1,
       "source": "rule",
       "title": "Couples have an initial or first name we couldn't give to one person"
     },
     {
-      "at": "2026-12-03T21:02:57.704507+00:00",
+      "at": "2026-12-03T21:22:07.762959+00:00",
       "choice": "Leave the email blank",
-      "group_id": "ef1f72ae-9a12-4466-94fa-12486bc1a444",
+      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
       "records": 1,
       "source": "rule",
       "title": "Email addresses aren't valid"
     },
     {
-      "at": "2026-12-03T21:02:57.676978+00:00",
+      "at": "2026-12-03T21:22:07.738235+00:00",
       "choice": "Hide the card number (recommended)",
-      "group_id": "ef1f72ae-9a12-4466-94fa-12486bc1a444",
+      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
       "records": 1,
       "source": "rule",
       "title": "Notes contain a payment card number"
@@ -1104,7 +1124,7 @@ export const recorded = {
       "cost_usd": 0,
       "done": 17,
       "error": null,
-      "finished_at": "2026-12-03T21:02:57.717446+00:00",
+      "finished_at": "2026-12-03T21:22:07.782436+00:00",
       "groups": [
         {
           "ai_examples": [],
@@ -1126,20 +1146,6 @@ export const recorded = {
           "left": 4,
           "left_examples": [
             {
-              "fingerprint": "f084e67a29be9edf",
-              "reason": "Not a contact.",
-              "suggestion": "Leave out",
-              "value": "Occupier",
-              "why_not": "This contact has a phone number or email, so a person should decide whether to leave it out."
-            },
-            {
-              "fingerprint": "d62fb309092dcfb6",
-              "reason": "Not sure.",
-              "suggestion": null,
-              "value": "07700 900555",
-              "why_not": "It wasn't sure."
-            },
-            {
               "fingerprint": "057e4d2442b6afd4",
               "reason": "Not sure.",
               "suggestion": null,
@@ -1152,6 +1158,20 @@ export const recorded = {
               "suggestion": null,
               "value": "test test",
               "why_not": "It wasn't sure."
+            },
+            {
+              "fingerprint": "d62fb309092dcfb6",
+              "reason": "Not sure.",
+              "suggestion": null,
+              "value": "07700 900555",
+              "why_not": "It wasn't sure."
+            },
+            {
+              "fingerprint": "f084e67a29be9edf",
+              "reason": "Not a contact.",
+              "suggestion": "Leave out",
+              "value": "Occupier",
+              "why_not": "This contact has a phone number or email, so a person should decide whether to leave it out."
             }
           ],
           "severity": "blocker",
@@ -1222,7 +1242,7 @@ export const recorded = {
       "left_by_ai": 6,
       "model": "claude-sonnet-5-5",
       "rules_undone": false,
-      "started_at": "2026-12-03T21:02:57.626766+00:00",
+      "started_at": "2026-12-03T21:22:07.691236+00:00",
       "status": "done",
       "still_waiting": {
         "need_decision": 2,

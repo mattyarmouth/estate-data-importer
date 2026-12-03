@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { card, checkScreen, expect, FIX, forgetSavedLayouts, newProject, test, uploadFile } from "./helpers";
+import { card, checkScreen, EMAIL, expect, FIX, forgetSavedLayouts, newProject, PASSWORD, test, uploadFile } from "./helpers";
 
 const normaliseBatch = (csv: string) => csv.replace(/"[^"]*"\r\n/g, (m) => m).replace(/,"P\d+-F\d+-R\d+-\d+"\r\n/g, ',"BATCH"\r\n');
 
@@ -333,4 +333,27 @@ test("phone app page: download or home-screen instructions, and a link to share"
   await expect(page.getByRole("img", { name: /QR code/ }).first()).toBeVisible();
   await expect(page.getByText(/\/phone-app$/)).toBeVisible();
   await checkScreen(page);
+});
+
+test("a lost phone can be signed out from the website", async ({ page, playwright, baseURL }) => {
+  // a phone signs in the way the app does: a token, named after the phone
+  const phone = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Requested-With": "importer" } });
+  const name = `Test Pixel ${Date.now() % 100000}`;
+  const { token } = await (await phone.post("/api/auth/login", { data: { email: EMAIL, password: PASSWORD, app: true, device_name: name } })).json();
+  const asPhone = { headers: { Authorization: `Bearer ${token}` } };
+  expect((await phone.get("/api/auth/me", asPhone)).status()).toBe(200);
+
+  await page.goto("/phone-app");
+  const row = page.getByRole("listitem").filter({ hasText: name });
+  await expect(row).toContainText("Phone app · last used just now");
+  await expect(page.getByRole("listitem").filter({ hasText: "This device" })).toBeVisible();
+  await checkScreen(page);
+  await row.getByRole("button", { name: "Sign out" }).click();
+  const dialog = page.getByRole("dialog", { name: `Sign out ${name}?` });
+  await expect(dialog).toContainText("will need your email and password");
+  await dialog.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText(`${name}: Signed out.`)).toBeVisible();
+  await expect(row).toHaveCount(0);
+  expect((await phone.get("/api/auth/me", asPhone)).status()).toBe(401);
+  await phone.dispose();
 });

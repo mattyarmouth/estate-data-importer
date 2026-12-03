@@ -17,7 +17,7 @@ const banner = (from) => `// GENERATED from ${from} by scripts/sync-shared.mjs â
 
 /** Which shared type each recorded response must satisfy. */
 const CONTRACT = {
-  me: "Me", projects: "ProjectSummary[]", project: "Project", file: "FileInfo", mapping: "MappingData",
+  me: "Me", devices: "Device[]", projects: "ProjectSummary[]", project: "Project", file: "FileInfo", mapping: "MappingData",
   questions: "QuestionsData", run: "Run", review: "Review", values: "ValuesPage",
   left_out: "LeftOut", decision_groups: "RecentGroup[]", ai: "AiStatus", results: "Results", explain: "Hit[]",
   record: "RecordDetail", phone_app: "PhoneApp",

@@ -1,4 +1,4 @@
-import { downloadAndShare } from "../lib/download";
+import { clearDownloads, downloadAndShare } from "../lib/download";
 import { configure } from "../lib/api";
 
 const mockDownload = jest.fn();
@@ -6,15 +6,17 @@ const mockShare = jest.fn();
 const mockCanShare = jest.fn();
 jest.mock("expo-constants", () => ({ expoConfig: { extra: { apiUrl: "https://importer.test" } } }));
 jest.mock("expo-sharing", () => ({ isAvailableAsync: () => mockCanShare(), shareAsync: (...a: unknown[]) => mockShare(...a) }));
+const mockDir = { exists: true, delete: jest.fn(), create: jest.fn() };
 jest.mock("expo-file-system", () => ({
   Paths: { cache: { uri: "file:///cache/" } },
+  Directory: jest.fn().mockImplementation(() => mockDir),
   File: Object.assign(jest.fn().mockImplementation((_d: unknown, name: string) => ({ name })), {
     downloadFileAsync: (...a: unknown[]) => mockDownload(...a),
   }),
 }));
 
 beforeEach(() => {
-  [mockDownload, mockShare, mockCanShare].forEach((m) => m.mockReset());
+  [mockDownload, mockShare, mockCanShare, mockDir.delete, mockDir.create].forEach((m) => m.mockReset());
   mockCanShare.mockResolvedValue(true);
   configure("https://importer.test", "tok");
 });
@@ -44,4 +46,13 @@ test("a failed download and a phone that can't share are explained", async () =>
   mockDownload.mockResolvedValue({ uri: "file:///x" });
   mockCanShare.mockResolvedValue(false);
   await expect(downloadAndShare(9, "report.html")).rejects.toThrow("Sharing isn't available");
+});
+
+test("files shared earlier are cleared before the next download, and when the app starts", async () => {
+  mockDownload.mockResolvedValue({ uri: "file:///cache/downloads/a.csv" });
+  await downloadAndShare(9, "a.csv");
+  expect(mockDir.delete).toHaveBeenCalledTimes(1);
+  expect(mockDir.create).toHaveBeenCalledWith({ intermediates: true, idempotent: true });
+  clearDownloads();
+  expect(mockDir.delete).toHaveBeenCalledTimes(2);
 });

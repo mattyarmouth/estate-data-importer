@@ -110,4 +110,10 @@ export type RecordDetail = {
 export type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string; at: string };
 export type PhoneApp = { android: null | { version?: string; built_at: string; size: number } };
 export type Me = { id: number; email: string; role: string };
+/** One place this account is signed in: a phone (30 days from last use) or a browser (8 hours). */
+export type Device = {
+  id: number; kind: "phone" | "browser"; name: string; signed_in_at: string; last_used_at: string; expires_at: string;
+  /** the device making this request */
+  current: boolean;
+};
 export type FieldKind = NonNullable<ValuesPage["field_kind"]>;

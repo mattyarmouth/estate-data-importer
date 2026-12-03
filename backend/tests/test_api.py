@@ -1023,7 +1023,9 @@ def test_responses_match_the_contract_the_apps_are_built_against(client, monkeyp
         return out, {"input_tokens": 100, "output_tokens": 20}
     monkeypatch.setattr(ai_review, "call_model", fake)
 
-    got = {"me": client.get("/api/auth/me").json()}
+    phone = TestClient(app)
+    phone.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True, "device_name": "Pixel"}, headers=H)
+    got = {"me": client.get("/api/auth/me").json(), "devices": client.get("/api/auth/devices").json()}
     pid = new_project(client, "Contract Lettings")
     # a file whose columns need matching, and one with a question to answer
     mfid = upload(client, pid, TORTURE / "swapped_name_columns.csv")

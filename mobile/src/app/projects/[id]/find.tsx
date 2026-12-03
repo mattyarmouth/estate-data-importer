@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, Hit, RecordDetail } from "@/lib/api";
-import { n } from "@/lib/format";
+import { n } from "@/shared/format";
 import { Button, C, Card, Field, Loading, Pill, Screen, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 

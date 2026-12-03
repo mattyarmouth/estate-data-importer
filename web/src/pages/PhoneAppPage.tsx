@@ -1,10 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import qrcode from "qrcode-generator";
-import { api } from "../api/client";
+import { api, PhoneApp } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
 
-type PhoneApp = { android: null | { version?: string; built_at: string; size: number } };
 
 /** A QR code drawn as one SVG path, so a phone can open a link shown on a computer screen. */
 function QrCode({ text, label }: { text: string; label: string }) {

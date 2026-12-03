@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "@/components/OfflineBanner";
 import { useQuery } from "@tanstack/react-query";
 import { api, ValuesPage } from "@/lib/api";
-import { n } from "@/lib/format";
+import { n } from "@/shared/format";
 import { Button, C, Checkbox, Field, Loading, T } from "@/components/ui";
 import { ItemCard } from "@/components/review/ItemCard";
 import { ReviewProvider, useReview } from "@/components/review/ReviewContext";

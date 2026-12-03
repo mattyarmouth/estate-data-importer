@@ -1,0 +1,47 @@
+import { downloadAndShare } from "../lib/download";
+import { configure } from "../lib/api";
+
+const mockDownload = jest.fn();
+const mockShare = jest.fn();
+const mockCanShare = jest.fn();
+jest.mock("expo-constants", () => ({ expoConfig: { extra: { apiUrl: "https://importer.test" } } }));
+jest.mock("expo-sharing", () => ({ isAvailableAsync: () => mockCanShare(), shareAsync: (...a: unknown[]) => mockShare(...a) }));
+jest.mock("expo-file-system", () => ({
+  Paths: { cache: { uri: "file:///cache/" } },
+  File: Object.assign(jest.fn().mockImplementation((_d: unknown, name: string) => ({ name })), {
+    downloadFileAsync: (...a: unknown[]) => mockDownload(...a),
+  }),
+}));
+
+beforeEach(() => {
+  [mockDownload, mockShare, mockCanShare].forEach((m) => m.mockReset());
+  mockCanShare.mockResolvedValue(true);
+  configure("https://importer.test", "tok");
+});
+
+test("downloads with the sign-in token, reports progress, then opens the share sheet", async () => {
+  mockDownload.mockResolvedValue({ uri: "file:///cache/import.csv" });
+  const progress = jest.fn();
+  await downloadAndShare(9, "import file.csv", { onProgress: progress });
+  const [url, , opts] = mockDownload.mock.calls[0];
+  expect(url).toBe("https://importer.test/api/exports/9/download/import%20file.csv");
+  expect(opts.headers).toMatchObject({ Authorization: "Bearer tok" });
+  opts.onProgress({ bytesWritten: 1, totalBytes: 4 });
+  expect(progress).toHaveBeenCalledWith(0.25);
+  expect(mockShare).toHaveBeenCalledWith("file:///cache/import.csv", expect.objectContaining({ mimeType: "text/csv" }));
+});
+
+test("a cancelled download says so rather than blaming the connection", async () => {
+  const ctl = new AbortController();
+  mockDownload.mockImplementation(() => { ctl.abort(); return Promise.reject(new Error("aborted")); });
+  await expect(downloadAndShare(9, "a.csv", { signal: ctl.signal })).rejects.toThrow("Download cancelled.");
+  expect(mockShare).not.toHaveBeenCalled();
+});
+
+test("a failed download and a phone that can't share are explained", async () => {
+  mockDownload.mockRejectedValue(new Error("socket"));
+  await expect(downloadAndShare(9, "a.csv")).rejects.toThrow("The download didn't finish");
+  mockDownload.mockResolvedValue({ uri: "file:///x" });
+  mockCanShare.mockResolvedValue(false);
+  await expect(downloadAndShare(9, "report.html")).rejects.toThrow("Sharing isn't available");
+});

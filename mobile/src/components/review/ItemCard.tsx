@@ -1,14 +1,11 @@
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { Context, Option, ValueItem, ValuesPage } from "@/lib/api";
-import { cap, isEdit, n, parseUkDate, ukDate } from "@/lib/format";
+import { cap, isEdit, n, parseUkDate, ukDate } from "@/shared/format";
+import { itemHeader, suggestion } from "@/shared/review";
 import { Button, C, Checkbox, Select, T, MONO } from "../ui";
 import { useReview } from "./ReviewContext";
 
-const FIELD_LABEL: Record<string, string> = {
-  name: "Name in the file", date: "Date in the file", email: "Email in the file", phone: "Phone in the file",
-  postcode: "Postcode in the file", role: "Contact type in the file",
-};
 const ROLES = [["tenant", "Tenant"], ["landlord", "Landlord"], ["applicant", "Applicant"], ["buyer", "Buyer"],
   ["vendor", "Vendor"], ["guarantor", "Guarantor"], ["contractor", "Contractor"]].map(([id, label]) => ({ id, label }));
 
@@ -124,10 +121,7 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const show = (v: string | null) => (kind === "date" ? ukDate(v) : v);
-  // A value standing for several contacts can't be given a typed name (it would go to all of them).
-  const editOpt = item.shared ? undefined : options.find((o) => isEdit(o.id));
-  const choices = options.filter((o) => !isEdit(o.id));
-  const labelOf = (id: string) => options.find((o) => o.id === id)?.label ?? id;
+  const { editOpt, sorted, labelOf, rec, recIsEdit, recValue, ai, aiActs, agree, aiOwn, primary, aiCaveat, editFirst } = suggestion(item, options);
   const act = async (action: string, value?: string) => {
     setBusy(true); setError(null);
     const r = await decide({ code, action, fingerprints: [item.fingerprint], value });
@@ -136,25 +130,13 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
     setEditing(false);
     return null;
   };
-
   const d = item.decision;
-  const rec = d ? null : item.recommendation;
-  const recIsEdit = !!rec && isEdit(rec.action);
-  const recValue = recIsEdit ? rec!.value : null;
-  const ai = d ? null : item.ai_note;
-  const aiActs = !!ai?.action && (!isEdit(ai.action) || (!!ai.value && !item.shared));
-  const agree = !!rec && aiActs && ai!.action === rec.action && (ai!.value ?? null) === (recValue ?? null);
-  const aiOwn = aiActs && !agree;
-  const primary = rec ? rec.action : aiActs ? ai!.action : null;
-  const aiCaveat = ai?.why_not ? ai.why_not.replace(/\.$/, "") : null;
   const ctx = item.context;
-  const header = kind ? FIELD_LABEL[kind] : ctx?.other ? "Shared with another contact" : "In the file";
+  const header = itemHeader(item, kind);
   const nameIsValue = kind === "name";
-  const editFirst = recIsEdit && !recValue;
   const editButton = editOpt && (
     <Button key="edit" title={editOpt.label} variant={editFirst ? "primary" : "ghost"} onPress={() => setEditing(!editing)} full={editFirst} />
   );
-  const sorted = [...choices].sort((a, b) => Number(b.id === primary) - Number(a.id === primary));
 
   return (
     <View style={[s.card, d && { borderColor: C.greenLine }]}>

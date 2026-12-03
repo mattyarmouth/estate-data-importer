@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, QuestionsData as QData } from "../api/client";
 import { Alert, Button, Card, Spinner } from "./ui";
 
-type Question = { id: string; text: string; options: { id: string; label: string }[]; default: string; note: string | null };
-type QData = { auto: string[]; questions: Question[]; answers: Record<string, string>; recipe_name: string | null };
 
 export default function QuestionsStep({ fileId, onStarted, onChangeMapping }: { fileId: number; onStarted: () => void; onChangeMapping: () => void }) {
   const q = useQuery({ queryKey: ["questions", fileId], queryFn: () => api<QData>(`/files/${fileId}/questions`) });

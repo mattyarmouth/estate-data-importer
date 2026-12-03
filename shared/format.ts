@@ -1,3 +1,4 @@
+/** Wording and number/date formatting shared by the website and the phone app (UK English). */
 export const n = (v: number) => v.toLocaleString("en-GB");
 export const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`;
 /** 2019-05-17 → 17/05/2019 */

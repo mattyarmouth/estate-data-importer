@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AiGroup, AiOverview, AiStatus, api, errorText } from "@/lib/api";
-import { n, plural } from "@/lib/format";
+import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Confirm, ProgressBar, SplitBar, T, Tile, MONO } from "../ui";
 import { reviewHref } from "./IssueCard";
 

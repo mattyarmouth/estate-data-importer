@@ -4,7 +4,7 @@ import { KeyboardAwareScrollView, KeyboardAwareScrollViewRef } from "react-nativ
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { AiStatus, api, errorText, IssueGroup, Review } from "@/lib/api";
-import { n, plural } from "@/lib/format";
+import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, SplitBar, T, Tile } from "../ui";
 import { AiPanel } from "./AiPanel";
 import { OfflineBanner } from "../OfflineBanner";

@@ -4,7 +4,7 @@ import { Stack, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, ProjectSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { n } from "@/lib/format";
+import { n } from "@/shared/format";
 import { Alert, Button, C, Card, Field, Loading, Screen, Sheet, T, Tile } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 

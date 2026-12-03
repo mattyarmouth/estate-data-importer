@@ -2,17 +2,11 @@ import { FormEvent, useId, useState } from "react";
 import { Context, Option, ValueItem, ValuesPage } from "../../api/client";
 import { Button } from "../ui";
 import { useReview } from "./ReviewContext";
+import { cap, isEdit, ukDate } from "../../shared/format";
+import { itemHeader, suggestion } from "../../shared/review";
 
 const ROLES = [["tenant", "Tenant"], ["landlord", "Landlord"], ["applicant", "Applicant"], ["buyer", "Buyer"],
   ["vendor", "Vendor"], ["guarantor", "Guarantor"], ["contractor", "Contractor"]];
-
-const ukDate = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : null);
-const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const isEdit = (a: string | null | undefined) => a === "edit" || a === "edit_value";
-const FIELD_LABEL: Record<string, string> = {
-  name: "Name in the file", date: "Date in the file", email: "Email in the file", phone: "Phone in the file",
-  postcode: "Postcode in the file", role: "Contact type in the file",
-};
 
 type Person = Context | Omit<Context, "other">;
 type Field = { label: string; value: string | null; wide?: boolean };
@@ -137,10 +131,7 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const show = (v: string | null) => (kind === "date" ? ukDate(v) : v);
-  // A value standing for several contacts can't be given a typed name (it would go to all of them).
-  const editOpt = item.shared ? undefined : options.find((o) => isEdit(o.id));
-  const choices = options.filter((o) => !isEdit(o.id));
-  const labelOf = (id: string) => options.find((o) => o.id === id)?.label ?? id;
+  const { editOpt, choices, labelOf, rec, recIsEdit, recValue, ai, aiActs, agree, aiOwn, primary, aiCaveat, editFirst } = suggestion(item, options);
   const act = async (action: string, value?: string) => {
     setBusy(true);
     setError(null);
@@ -152,19 +143,9 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
   };
 
   const d = item.decision;
-  const rec = d ? null : item.recommendation;
-  const recIsEdit = !!rec && isEdit(rec.action);
-  const recValue = recIsEdit ? rec!.value : null;
-  const ai = d ? null : item.ai_note;
-  const aiActs = !!ai?.action && (!isEdit(ai.action) || (!!ai.value && !item.shared));
-  const agree = !!rec && aiActs && ai!.action === rec.action && (ai!.value ?? null) === (recValue ?? null);
-  const aiOwn = aiActs && !agree;          // the AI suggests something other than our rules
-  const primary = rec ? rec.action : aiActs ? ai!.action : null;
-  const aiCaveat = ai?.why_not ? ai.why_not.replace(/\.$/, "") : null;
-  const header = kind ? FIELD_LABEL[kind] : item.context?.other ? "Shared with another contact" : "In the file";
+  const header = itemHeader(item, kind);
   const nameIsValue = kind === "name";
   const ctx = item.context;
-  const editFirst = recIsEdit && !recValue;   // we recommend typing the value in, and have nothing to suggest
   const editButton = editOpt && (
     <Button variant={editFirst ? "primary" : "ghost"} className={editFirst ? "max-sm:w-full" : ""}
       aria-expanded={editing} onClick={() => setEditing(!editing)}>{editOpt.label}</Button>

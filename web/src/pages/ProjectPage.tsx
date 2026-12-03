@@ -4,19 +4,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, Project } from "../api/client";
 import { Alert, Button, Card, Dialog, Spinner } from "../components/ui";
 import { COLORS, ThinBar } from "../components/charts";
+import { longDate, STATUS_TEXT } from "../shared/format";
 
-export const STATUS_TEXT: Record<string, string> = {
-  checking: "Checking the file",
-  mapping: "Needs columns matching",
-  questions: "Ready to confirm",
-  processing: "Processing",
-  review: "Ready for review",
-  exporting: "Creating import files",
-  done: "Import files ready",
-  failed: "Problem with this file",
-};
 
-const ukDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
 const MAX_UPLOAD_MB = 200; // matches the server limit
 
@@ -91,10 +81,10 @@ export default function ProjectPage() {
       {p.completed && (
         <Alert kind={p.files_deleted_at ? "info" : "success"} title={p.files_deleted_at ? "Finished – files deleted" : "This project is finished"}>
           {p.files_deleted_at ? (
-            <p>The customer's files and import files were deleted on {ukDate(p.files_deleted_at)}, as planned. The project history is kept.</p>
+            <p>The customer's files and import files were deleted on {longDate(p.files_deleted_at)}, as planned. The project history is kept.</p>
           ) : (
             <>
-              <p>Finished on {ukDate(p.completed_at!)}. The customer's files and import files will be deleted on <strong>{ukDate(p.deletes_on!)}</strong>. Download anything you still need before then.</p>
+              <p>Finished on {longDate(p.completed_at!)}. The customer's files and import files will be deleted on <strong>{longDate(p.deletes_on!)}</strong>. Download anything you still need before then.</p>
               <Button variant="secondary" className="mt-3" onClick={() => setFinished(false)}>Reopen this project</Button>
             </>
           )}

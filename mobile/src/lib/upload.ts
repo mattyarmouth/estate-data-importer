@@ -51,10 +51,12 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
       if (signal?.aborted) throw new ApiError(0, "Upload cancelled.", "cancelled by the user");
       throw new ApiError(0, "The upload didn't finish. Check your connection and try again.", `upload failed – ${e instanceof Error ? e.message : String(e)}`);
     }
-    let data: any = null;
+    let data: { id?: number; detail?: unknown } | null = null;
     try { data = JSON.parse(res.body); } catch { /* not JSON */ }
     if (res.status === 401) notifyUnauthorised();
-    if (res.status < 200 || res.status >= 300) throw new ApiError(res.status, data?.detail ?? "The upload failed. Please try again.");
+    if (res.status < 200 || res.status >= 300) {
+      throw new ApiError(res.status, data?.detail ?? "The upload failed. Please try again.", `POST ${path} → HTTP ${res.status}`);
+    }
     return data as { id: number };
   } finally {
     // Remove both our named copy and the picker's own cached copy: contact lists shouldn't linger on the phone.

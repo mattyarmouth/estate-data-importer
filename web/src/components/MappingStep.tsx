@@ -1,16 +1,8 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError } from "../api/client";
+import { api, ApiError, MappingData } from "../api/client";
 import { Alert, Button, Card, Spinner } from "./ui";
 
-type MappingData = {
-  columns: { name: string; samples: string[]; filled: number }[];
-  targets: { id: string; label: string; multi: boolean }[];
-  mapping: Record<string, string>;
-  recipe: { name: string } | null;
-  preview: { headers: string[]; rows: string[][] };
-  rows: number;
-};
 
 export default function MappingStep({ fileId, onDone, onCancel }: { fileId: number; onDone: () => void; onCancel?: () => void }) {
   const data = useQuery({ queryKey: ["mapping", fileId], queryFn: () => api<MappingData>(`/files/${fileId}/mapping`) });

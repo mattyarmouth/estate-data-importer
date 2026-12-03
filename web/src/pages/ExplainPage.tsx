@@ -1,17 +1,10 @@
 import { FormEvent, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { api, Hit, RecordDetail as Detail } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
 import FeedbackButton from "../components/FeedbackButton";
 
-type Hit = { row: number; reference: string; name: string; status: string; run_id: number; file: string };
-type Detail = {
-  file: string; row: number; line: number; reference: string; status: string; outcome: string;
-  original: Record<string, string>; final: Record<string, string>;
-  changes: { text: string; from: string | null; to: string | null }[];
-  issues: { text: string; value: string; decision: string | null; needs_decision: boolean }[];
-};
 
 export default function ExplainPage() {
   const { projectId } = useParams();

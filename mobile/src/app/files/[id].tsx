@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, FileInfo } from "@/lib/api";
-import { BUSY, n } from "@/lib/format";
+import { BUSY, n } from "@/shared/format";
 import { Alert, Button, C, Card, Loading, ProgressBar, Screen, T } from "@/components/ui";
 import Mapping from "@/components/steps/Mapping";
 import Questions from "@/components/steps/Questions";

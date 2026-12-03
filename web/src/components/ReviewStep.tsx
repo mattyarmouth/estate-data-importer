@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AiStatus, api, ApiError, IssueGroup, Review } from "../api/client";
+import { AiStatus, api, ApiError, IssueGroup, MappingData as MappingInfo, RecentGroup, Review } from "../api/client";
 import { Alert, Button, Card, Dialog, Spinner, plural } from "./ui";
 import { healthParts, Icon, Meter, MeterList, RankedBars, SegmentedBar, StatTile } from "./charts";
 import { ReviewProvider, useReview } from "./review/ReviewContext";
@@ -8,7 +8,6 @@ import { IssueCard } from "./review/IssueCard";
 import { LeftOutPanel } from "./review/LeftOutPanel";
 import { AiPanel } from "./review/AiPanel";
 
-type MappingInfo = { columns: { name: string; filled: number }[]; targets: { id: string; label: string }[]; mapping: Record<string, string>; rows: number };
 
 function Overview({ r, fileId }: { r: Review; fileId: number }) {
   const [charts, setCharts] = useState(false);
@@ -112,7 +111,7 @@ export default function ReviewStep(props: { runId: number; fileId: number; onExp
 
 function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId: number; onExportStarted: () => void }) {
   const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
-  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<{ group_id: string; title: string; choice: string; records: number; source: string }[]>(`/runs/${runId}/decision-groups`) });
+  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<RecentGroup[]>(`/runs/${runId}/decision-groups`) });
   const ai = useQuery({ queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`) });
   const { applyRecommendations, undo } = useReview();
   const [exportConfirm, setExportConfirm] = useState(false);

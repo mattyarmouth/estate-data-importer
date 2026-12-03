@@ -1,11 +1,12 @@
-import { uploadTo } from "../lib/upload";
+import { pickContactsFile, uploadTo } from "../lib/upload";
 import { configure } from "../lib/api";
 
 const mockUpload = jest.fn();
 const mockCopy = jest.fn();
 const mockDelete = jest.fn();
 jest.mock("expo-constants", () => ({ expoConfig: { extra: { apiUrl: "https://importer.test" } } }));
-jest.mock("expo-document-picker", () => ({}));
+const mockPick = jest.fn();
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: (...a: unknown[]) => mockPick(...a) }));
 jest.mock("expo-file-system", () => ({
   UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
   Paths: { cache: { uri: "file:///cache/" } },
@@ -51,4 +52,15 @@ test("cancelling passes the signal to the uploader and reports a cancel, not a c
   mockUpload.mockImplementation(() => { ctl.abort(); return Promise.reject(new Error("AbortError")); });
   await expect(uploadTo(7, picked, { signal: ctl.signal })).rejects.toThrow("Upload cancelled.");
   expect(mockUpload.mock.calls[0][1].signal).toBe(ctl.signal);
+});
+
+test("picking: cancelled, a file we can't read, a file that's too big, and a good one", async () => {
+  mockPick.mockResolvedValueOnce({ canceled: true, assets: null });
+  expect(await pickContactsFile()).toBeNull();
+  mockPick.mockResolvedValueOnce({ canceled: false, assets: [{ name: "photo.jpg", size: 10, uri: "u" }] });
+  expect(await pickContactsFile()).toEqual({ error: expect.stringContaining("isn't a file we can read") });
+  mockPick.mockResolvedValueOnce({ canceled: false, assets: [{ name: "big.csv", size: 300 * 1024 * 1024, uri: "u" }] });
+  expect(await pickContactsFile()).toEqual({ error: expect.stringContaining("over 200 MB") });
+  mockPick.mockResolvedValueOnce({ canceled: false, assets: [{ name: "c.xlsx", size: 5, uri: "u", mimeType: null }] });
+  expect(await pickContactsFile()).toMatchObject({ name: "c.xlsx", size: 5, uri: "u", mimeType: "text/csv" });
 });

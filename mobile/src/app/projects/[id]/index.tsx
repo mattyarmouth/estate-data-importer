@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, Project } from "@/lib/api";
-import { BUSY, longDate, n, STATUS_TEXT } from "@/lib/format";
+import { BUSY, longDate, n, STATUS_TEXT } from "@/shared/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
 import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, Row, Screen, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, setUnauthorisedHandler } from "./api/client";
+import { api, Me, setUnauthorisedHandler } from "./api/client";
 import { Spinner } from "./components/ui";
 import FeedbackButton from "./components/FeedbackButton";
 import UpdateBanner from "./components/UpdateBanner";
@@ -58,7 +58,7 @@ export default function App() {
     });
   }, [navigate, location.pathname, qc]);
 
-  const me = useQuery({ queryKey: ["me"], queryFn: () => api<{ email: string }>("/auth/me"), retry: false,
+  const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), retry: false,
     enabled: !location.pathname.startsWith("/login") });
 
   if (location.pathname.startsWith("/login")) {

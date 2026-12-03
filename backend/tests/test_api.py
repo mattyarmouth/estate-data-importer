@@ -897,3 +897,111 @@ def test_engine_gives_per_contact_problems_their_own_fingerprint():
     c = personalise(make_issue("ROLE_UNKNOWN", "role", "Lead"), "C-1", 1)
     d = personalise(make_issue("ROLE_UNKNOWN", "role", "Lead"), "C-2", 2)
     assert a["fp"] != b["fp"] and c["fp"] == d["fp"]
+
+
+# ------------------------------------------------------------------ the contract with the website and phone app
+CONTRACT = __import__("conftest").REPO / "shared" / "contract" / "responses.json"
+# maps whose keys are data (issue codes, column names, choices…) rather than field names
+_DATA_KEYS = {"decided", "by_rules", "by_ai", "previews", "mapping", "original", "final", "answers"}
+_KEEP = 6  # list items kept per list, so the recording stays small and reviewable
+
+
+def _trim(v):
+    if isinstance(v, dict):
+        return {k: _trim(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_trim(x) for x in v[:_KEEP]]
+    return v
+
+
+def _shape(v, path="$", out=None):
+    """Every (path, kind) in a response: the structure the apps rely on, without the data."""
+    out = set() if out is None else out
+    kind = {dict: "object", list: "array", str: "string", bool: "boolean", type(None): "null"}.get(type(v), "number")
+    out.add((path, kind))
+    if isinstance(v, dict):
+        data_keys = path.rsplit(".", 1)[-1] in _DATA_KEYS
+        for k, x in v.items():
+            _shape(x, f"{path}.{'*' if data_keys else k}", out)
+    elif isinstance(v, list):
+        for x in v:
+            _shape(x, f"{path}[]", out)
+    return out
+
+
+def test_responses_match_the_contract_the_apps_are_built_against(client, monkeypatch):
+    """Records what the apps read, from a real run of the sample file. If the server's responses change shape,
+    this fails until the recording is refreshed (UPDATE_CONTRACT=1) – and then the apps' type-check says what
+    to change in shared/api-types.ts."""
+    import json as _json
+
+    from api import ai_review, settings
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+
+    def fake(code, items):
+        out = [{"id": it["id"], "action": "exclude", "value": None, "confidence": "high", "reason": "Not a contact."}
+               if code == "NAME_JUNK" and not (it.get("contact") or {}).get("emails") else
+               {"id": it["id"], "action": "leave_for_person", "value": None, "confidence": "low", "reason": "Not sure."}
+               for it in items]
+        return out, {"input_tokens": 100, "output_tokens": 20}
+    monkeypatch.setattr(ai_review, "call_model", fake)
+
+    got = {"me": client.get("/api/auth/me").json()}
+    pid = new_project(client, "Contract Lettings")
+    # a file whose columns need matching, and one with a question to answer
+    mfid = upload(client, pid, TORTURE / "swapped_name_columns.csv")
+    qfid = upload(client, pid, TORTURE / "ambiguous_dates.csv")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    if client.get(f"/api/files/{mfid}").json()["status"] == "mapping":   # unless an earlier test saved this layout
+        m = client.get(f"/api/files/{mfid}/mapping").json()["mapping"]
+        client.put(f"/api/files/{mfid}/mapping", json={"mapping": m, "save_recipe_as": "Contract CRM"}, headers=H)
+    mfid = upload(client, pid, TORTURE / "swapped_name_columns.csv")    # now recognised by its saved layout
+    work()
+    got["mapping"] = client.get(f"/api/files/{mfid}/mapping").json()
+    assert got["mapping"]["recipe"]
+    if client.get(f"/api/files/{qfid}").json()["status"] == "mapping":
+        m = client.get(f"/api/files/{qfid}/mapping").json()["mapping"]
+        client.put(f"/api/files/{qfid}/mapping", json={"mapping": m}, headers=H)
+    got["questions"] = client.get(f"/api/files/{qfid}/questions").json()
+    assert got["questions"]["questions"]
+
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    client.post(f"/api/runs/{rid}/ai", headers=H)
+    work()
+    vals = client.get(f"/api/runs/{rid}/issues/NAME_ORDER_UNCLEAR").json()["items"]
+    client.post(f"/api/runs/{rid}/decisions", headers=H,
+                json={"code": "NAME_ORDER_UNCLEAR", "action": "surname_first", "fingerprints": [vals[0]["fingerprint"]]})
+    client.post(f"/api/runs/{rid}/decisions", headers=H, json={"code": "NAME_JUNK", "action": "exclude", "all_undecided": True})
+
+    got["run"] = client.get(f"/api/runs/{rid}").json()
+    got["review"] = client.get(f"/api/runs/{rid}/issues").json()
+    got["values"] = client.get(f"/api/runs/{rid}/issues/NAME_ORDER_UNCLEAR").json()
+    got["left_out"] = client.get(f"/api/runs/{rid}/left-out").json()
+    got["decision_groups"] = client.get(f"/api/runs/{rid}/decision-groups").json()
+    got["ai"] = client.get(f"/api/runs/{rid}/ai").json()
+    client.post(f"/api/runs/{rid}/exports", headers=H)
+    work()
+    got["results"] = client.get(f"/api/runs/{rid}/results").json()
+    got["file"] = client.get(f"/api/files/{fid}").json()
+    got["project"] = client.get(f"/api/projects/{pid}").json()
+    got["projects"] = [p for p in client.get("/api/projects").json() if p["id"] == pid]
+    got["explain"] = client.get(f"/api/projects/{pid}/explain", params={"q": "Taylor"}).json()
+    got["record"] = client.get(f"/api/runs/{rid}/records/{got['explain'][0]['row']}").json()
+    got["phone_app"] = client.get("/api/phone-app").json()
+    for k, v in got.items():
+        assert v not in (None, [], {}), f"{k} came back empty, so it can't be checked"
+
+    got = _trim(got)
+    if os.environ.get("UPDATE_CONTRACT"):
+        CONTRACT.parent.mkdir(parents=True, exist_ok=True)
+        CONTRACT.write_text(_json.dumps(got, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
+        return
+    recorded = _json.loads(CONTRACT.read_text())
+    assert set(got) == set(recorded)
+    for k in got:
+        now, then = _shape(got[k]), _shape(recorded[k])
+        assert now == then, (
+            f"/{k}: the response changed shape. New: {sorted(now - then)}. Gone: {sorted(then - now)}. "
+            "Run `UPDATE_CONTRACT=1 pytest -k contract`, then `node scripts/sync-shared.mjs` and fix the type errors.")

@@ -1,8 +1,17 @@
-// Kept in step with web/src/api/client.ts – the phone app and the website talk to the same server.
+// GENERATED from shared/api-types.ts by scripts/sync-shared.mjs – edit the original, then run: node scripts/sync-shared.mjs
+/**
+ * What the server sends back, for the website and the phone app alike.
+ *
+ * Checked against real responses: backend/tests/test_contract.py records them into shared/contract/responses.json,
+ * and scripts/sync-shared.mjs turns that into a file both apps type-check, so a field added, renamed or removed on
+ * the server fails the build until these types say the same.
+ */
 export type RunInfo = {
   id: number; status: string; progress_done: number; progress_total: number; error: string | null; waiting: number | null;
   summary: { total: number; clean: number; review: number } | null;
 };
+/** GET /runs/{id}: progress of one processing run */
+export type Run = { id: number; file_id: number; status: string; progress_done: number; progress_total: number; error: string | null };
 export type FileInfo = {
   id: number; name: string; status: string; error: string | null; rows: number | null; progress_done: number;
   size_bytes: number; created_at: string; warnings: string[]; recipe_name: string | null; project_id: number;
@@ -66,16 +75,17 @@ export type ValuesPage = {
   items: ValueItem[]; total: number; page: number; page_size: number; options: Option[]; title: string;
   description: string; consequence: string; field_kind: "name" | "date" | "email" | "phone" | "postcode" | "role" | null;
 };
+export type LeftOutRow = { row: number; reference: string; name: string; reason: string; code: string; fingerprint: string; state: "left_out" | "waiting" };
 export type LeftOut = {
-  left_out: { row: number; reference: string; name: string; reason: string; code: string; fingerprint: string }[];
-  waiting: { row: number; reference: string; name: string; reason: string; code: string; fingerprint: string }[];
+  left_out: LeftOutRow[];
+  waiting: LeftOutRow[];
   counts: { left_out: number; waiting: number };
 };
 export type Results = {
   export: null | {
     id: number; status: string; error: string | null; batch_id: string;
     counts: null | { rows_in: number; imported: number; not_imported: number; waiting_for_review: number; left_out_by_choice: number; failed_preflight: number };
-    files: { name: string; rows: number | null; bytes: number; kind: string }[];
+    files: { name: string; rows: number | null; bytes: number; kind: string; sha256: string }[];
     changes: { text: string; count: number }[]; reasons: { text: string; count: number }[];
   };
 };
@@ -83,8 +93,10 @@ export type MappingData = {
   columns: { name: string; samples: string[]; filled: number }[];
   targets: { id: string; label: string; multi: boolean }[];
   mapping: Record<string, string>;
-  recipe: { name: string } | null;
+  recipe: { name: string; source: string; version: number } | null;
   rows: number;
+  preview: { headers: string[]; rows: string[][] };
+  warnings: string[];
 };
 export type Question = { id: string; text: string; options: { id: string; label: string }[]; default: string; note: string | null };
 export type QuestionsData = { auto: string[]; questions: Question[]; answers: Record<string, string>; recipe_name: string | null };
@@ -95,3 +107,8 @@ export type RecordDetail = {
   changes: { text: string; from: string | null; to: string | null }[];
   issues: { text: string; value: string; decision: string | null; needs_decision: boolean }[];
 };
+
+export type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string; at: string };
+export type PhoneApp = { android: null | { version?: string; built_at: string; size: number } };
+export type Me = { id: number; email: string; role: string };
+export type FieldKind = NonNullable<ValuesPage["field_kind"]>;

@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, Results as ResultsData } from "@/lib/api";
 import { downloadAndShare } from "@/lib/download";
-import { n, plural } from "@/lib/format";
+import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Loading, ProgressBar, SplitBar, T } from "../ui";
 import { ErrorView } from "../ErrorView";
 

@@ -1,6 +1,6 @@
 import Constants from "expo-constants";
 
-export * from "./types";
+export * from "../shared/api-types";
 
 /** A failed request. `message` is written for the person; `technical` says exactly what failed, for the
  *  "Details" link and for support – so a wrong upload format can never again look like a lost connection. */

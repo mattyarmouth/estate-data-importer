@@ -1,0 +1,3 @@
+web/src/shared/** linguist-generated=true
+mobile/src/shared/** linguist-generated=true
+shared/contract/responses.json linguist-generated=true

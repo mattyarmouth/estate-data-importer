@@ -1,5 +1,5 @@
 import { normaliseServer } from "../lib/api";
-import { parseUkDate, plural, ukDate } from "../lib/format";
+import { parseUkDate, plural, ukDate } from "../shared/format";
 
 test("UK dates are read day first and impossible dates are refused", () => {
   expect(parseUkDate("17/05/2019")).toBe("2019-05-17");

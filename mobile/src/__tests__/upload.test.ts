@@ -12,7 +12,7 @@ jest.mock("expo-file-system", () => ({
   UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
   Paths: { cache: { uri: "file:///cache/" } },
   Directory: jest.fn().mockImplementation(() => ({ create: jest.fn(), delete: mockDelete })),
-  File: jest.fn().mockImplementation((...parts: unknown[]) => ({ parts, copy: mockCopy, move: mockMove, upload: mockUpload, delete: mockDelete })),
+  File: jest.fn().mockImplementation((...parts: unknown[]) => ({ parts, exists: true, copy: mockCopy, move: mockMove, upload: mockUpload, delete: mockDelete })),
 }));
 
 const picked = { name: "contacts export.csv", size: 10, uri: "file:///cache/DocumentPicker/abc.csv", mimeType: "text/csv" };
@@ -73,4 +73,15 @@ test("picking: cancelled, a file we can't read, a file that's too big, and a goo
   expect(await pickContactsFile()).toEqual({ error: expect.stringContaining("over 200 MB") });
   mockPick.mockResolvedValueOnce({ canceled: false, assets: [{ name: "c.xlsx", size: 5, uri: "u", mimeType: null }] });
   expect(await pickContactsFile()).toMatchObject({ name: "c.xlsx", size: 5, uri: "u", mimeType: "text/csv" });
+});
+
+test("a file the phone can't read is explained as that, not as a connection problem", async () => {
+  mockMove.mockRejectedValueOnce(new Error("moving failed"));
+  mockCopy.mockRejectedValueOnce(new Error("Permission denied"));
+  await expect(uploadTo(7, picked)).rejects.toThrow("This phone couldn't read that file");
+  expect(mockUpload).not.toHaveBeenCalled();
+  mockUpload.mockRejectedValueOnce(new Error("File does not exist"));
+  const e = await uploadTo(7, picked).catch((x) => x);
+  expect(e.message).toMatch(/couldn't read that file/);
+  expect(e.technical).toContain("File does not exist");   // shown under "Details", for support
 });

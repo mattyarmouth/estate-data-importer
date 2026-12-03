@@ -4,6 +4,8 @@ import { Directory, File, Paths, UploadType } from "expo-file-system";
 import { api, ApiError, authHeaders, Created, currentSession, notifyUnauthorised } from "./api";
 
 export const MAX_UPLOAD_MB = 200; // matches the server limit
+const CANT_READ = "This phone couldn't read that file. Choose it again – or save it to the phone first if it's in an email or a cloud drive.";
+const why = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const OK = /\.(csv|tsv|txt|xlsx|xlsm)$/i;
 
 export type Picked = { name: string; size: number | null; uri: string; mimeType: string; webFile?: globalThis.File };
@@ -41,7 +43,12 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
     const named = new File(dir, file.name);
     // a move, not a copy: instant even for a 200 MB file, and the picker's copy doesn't linger
     const picked = new File(file.uri);
-    try { await picked.move(named); } catch { await picked.copy(named); }   // e.g. a file the picker didn't put in our cache
+    try {
+      try { await picked.move(named); } catch { await picked.copy(named); }   // e.g. a file the picker didn't put in our cache
+    } catch (e) {
+      throw new ApiError(-1, CANT_READ, `preparing the file failed – ${why(e)}`);
+    }
+    if (!named.exists) throw new ApiError(-1, CANT_READ, "the prepared file isn't there");
     let res;
     try {
       res = await named.upload(`${currentSession().server}/api${path}`, {
@@ -51,7 +58,9 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
       });
     } catch (e) {
       if (signal?.aborted) throw new ApiError(0, "Upload cancelled.", "cancelled by the user");
-      throw new ApiError(0, "The upload didn't finish. Check your connection and try again.", `upload failed – ${e instanceof Error ? e.message : String(e)}`);
+      // the phone can fail to read the file as well as to send it: say which
+      if (/exist|not found|read|permission|denied/i.test(why(e))) throw new ApiError(-1, CANT_READ, `upload failed – ${why(e)}`);
+      throw new ApiError(0, "The upload didn't finish. Check your connection and try again.", `upload failed – ${why(e)}`);
     }
     let data: { id?: number; detail?: unknown } | null = null;
     try { data = JSON.parse(res.body); } catch { /* not JSON */ }

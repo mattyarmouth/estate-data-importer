@@ -23,11 +23,12 @@ export default function ProjectScreen() {
   const [uploading, setUploading] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<unknown>(null);
   const [confirmFinish, setConfirmFinish] = useState(false);
   const cancelUpload = useRef<AbortController | null>(null);
 
   const upload = async () => {
-    setError(null);
+    setError(null); setUploadError(null);
     let picked: Awaited<ReturnType<typeof pickContactsFile>>;
     try { picked = await pickContactsFile(); } catch { setError("We couldn't open your files. Please try again."); return; }
     if (!picked) return;
@@ -41,7 +42,7 @@ export default function ProjectScreen() {
       qc.invalidateQueries({ queryKey: qk.project(id) });
       router.push(`/files/${r.id}`);
     } catch (e) {
-      if (!ctl.signal.aborted) { setError(errorText(e, "The upload failed. Please try again.")); failed("upload", e); }
+      if (!ctl.signal.aborted) { setUploadError(e); failed("upload", e); }
     } finally { setUploading(null); cancelUpload.current = null; }
   };
   const [saving, setSaving] = useState(false);
@@ -91,6 +92,7 @@ export default function ProjectScreen() {
         </Card>
       )}
       {error && <Alert kind="error">{error}</Alert>}
+      {uploadError != null && <ErrorView error={uploadError} title="The file wasn't uploaded" fallback="The upload failed. Please try again." onRetry={upload} />}
       {p.files.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={T.h2} accessibilityRole="header">Files</Text>

@@ -25,8 +25,8 @@ export default function ReviewView({ runId, fileId, onExportStarted, header }: {
 function DoneList({ groups, info }: { groups: IssueGroup[]; info?: boolean }) {
   if (!groups.length) return null;
   return (
-    <View style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.greenLine, borderRadius: 14, overflow: "hidden" }}>
-      <Text style={[T.small, { fontWeight: "600", color: C.greenText, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#d1fae5" }]}>
+    <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.greenLine, borderRadius: 14, overflow: "hidden" }}>
+      <Text style={[T.small, { fontWeight: "600", color: C.greenText, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.greenLine }]}>
         {info ? "Checked" : "Decided"} – {plural(groups.length, "problem type", "problem types")}
       </Text>
       {groups.map((g, i) => (
@@ -163,7 +163,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
         {groups.data && groups.data.length > 0 && (
           <View style={{ gap: 8 }}>
             <Text style={T.h2} accessibilityRole="header">Your recent decisions</Text>
-            <View style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.line, borderRadius: 14, overflow: "hidden" }}>
+            <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 14, overflow: "hidden" }}>
               {groups.data.slice(0, 8).map((g, i) => (
                 <View key={g.group_id} style={[{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingVertical: 4 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }]}>
                   <View style={{ flex: 1, gap: 4, paddingVertical: 6 }}>
@@ -179,7 +179,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
         {error && <Alert kind="error">{error}</Alert>}
       </KeyboardAwareScrollView>
 
-      <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: "#fff", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 + insets.bottom, gap: 8 }}
+      <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 + insets.bottom, gap: 8 }}
         accessibilityLabel="Your progress">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{ flex: 1, gap: 4 }}>

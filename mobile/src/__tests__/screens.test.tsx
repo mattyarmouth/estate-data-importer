@@ -130,3 +130,23 @@ test("find a record: results open the record on its own screen", async () => {
   expect(screen.getByText("In the old system")).toBeTruthy();
   if (R.record.changes.length || R.record.issues.length) expect(screen.getByText("What happened")).toBeTruthy();
 });
+
+test("review all: a decision shows at once, and is put back if the server refuses it", async () => {
+  mockParams = { runId: String(R.run.id), code: "NAME_ORDER_UNCLEAR", tab: "all" };
+  const waiting = { ...R.values, items: [{ ...R.values.items[0], decision: null }] };
+  let answer: (v: unknown) => void = () => {};
+  let fail: (e: unknown) => void = () => {};
+  mockServer = server({
+    [`/runs/${R.run.id}/issues/NAME_ORDER_UNCLEAR\\?.*`]: () => waiting,
+    [`/runs/${R.run.id}/decisions`]: () => new Promise((res, rej) => { answer = res; fail = rej; }),
+  });
+  await renderScreen(<ReviewAll />);
+  const option = R.values.options.find((o) => o.id === "surname_first") ?? R.values.options[0];
+  await screen.findAllByText(waiting.items[0].value);
+  await act(async () => { fireEvent.press(screen.getAllByText(option.label)[0]); });
+  expect(screen.getByText(new RegExp(`Decided: ${option.label}`))).toBeTruthy();       // before the server has answered
+  await act(async () => { fail(new ApiError(422, "Someone else decided this already.")); });
+  await waitFor(() => expect(screen.queryByText(new RegExp(`Decided: ${option.label}`))).toBeNull());
+  expect(screen.getByText("Someone else decided this already.")).toBeTruthy();
+  void answer;
+});

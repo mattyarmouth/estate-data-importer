@@ -54,7 +54,7 @@ edit the originals, then `node ../scripts/sync-shared.mjs`). See `../shared/READ
 |---|---|---|
 | Unit and component tests (`npm run test:coverage`, thresholds in package.json) | `src/__tests__/` | GitHub CI, every push |
 | The whole journey in the app's web build at phone size – sign in, upload, match columns, review, create and download the files, find a record – with accessibility checks on every screen and a 320px-wide (zoomed) check | `../web/e2e/phone-app.spec.ts` | GitHub CI, every push |
-| The real app on Android emulators, at normal and 200% text size: sign in, wrong password, the new-project form, going offline and back | `.maestro/` + `.eas/workflows/android-emulator-tests.yml` | Expo's cloud, once GitHub is linked to the Expo project |
+| The real app on Android emulators (normal and 200% text size) and an iPhone simulator: sign in, wrong password, the new-project form, going offline and back | `.maestro/` + `.eas/workflows/emulator-tests.yml` | Expo's cloud, once GitHub is linked to the Expo project |
 
 The emulator flows sign in with a test account set as EAS environment variables `MAESTRO_EMAIL` and
 `MAESTRO_PASSWORD` (environment "preview"); they only read, never change customer data.
@@ -68,5 +68,7 @@ A phone stays signed in for 30 days after it was last used; any sign-in can be e
 Phone app page ("Where you're signed in"). Signing out ends the session on the server.
 
 Optionally (the switch under "This phone"), the app asks for a fingerprint, face or passcode when it opens
-and after a minute away. Downloads use the same token and are handed to the share sheet; downloaded files
+and after a minute away. Colours follow the phone's light or dark setting (as the app opens). App updates that don't need a new download are
+fetched in the background and offered as "Restart now" (`deploy/build-android-app.sh --update "…"`).
+Downloads use the same token and are handed to the share sheet; downloaded files
 are deleted before the next download and whenever the app starts.

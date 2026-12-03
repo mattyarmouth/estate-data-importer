@@ -1,5 +1,7 @@
 appId: uk.co.dataimporter.app
 name: Going offline shows a banner and the app recovers when the connection is back
+tags:
+  - android-only   # iOS simulators can't switch to airplane mode
 ---
 - runFlow: subflows/sign-in.yaml
 - setAirplaneMode: enabled

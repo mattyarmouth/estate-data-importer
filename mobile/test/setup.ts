@@ -20,3 +20,10 @@ jest.mock("expo-network", () => ({
   useNetworkState: () => ({ isConnected: true, isInternetReachable: true }),
   addNetworkStateListener: () => ({ remove: jest.fn() }),
 }));
+jest.mock("expo-updates", () => ({
+  isEnabled: false,
+  useUpdates: () => ({ isUpdatePending: false }),
+  checkForUpdateAsync: jest.fn(async () => ({ isAvailable: false })),
+  fetchUpdateAsync: jest.fn(async () => ({})),
+  reloadAsync: jest.fn(async () => {}),
+}));

@@ -1,9 +1,9 @@
-# Runs the Maestro flows in .maestro on Android emulators in Expo's cloud: at normal text size, and at the
-# largest text size (200%) to catch cut-off or unreachable buttons.
+# Runs the Maestro flows in .maestro in Expo's cloud: on Android emulators at normal text size and at the largest
+# text size (200%) to catch cut-off or unreachable buttons, and on an iPhone simulator (no Apple account needed).
 # Starts on every push to main once GitHub is linked to the Expo project (expo.dev → project → GitHub,
-# base directory "mobile"), or by hand: npx eas-cli workflow:run .eas/workflows/android-emulator-tests.yml
+# base directory "mobile"), or by hand: npx eas-cli workflow:run .eas/workflows/emulator-tests.yml
 # Needs EAS environment variables MAESTRO_EMAIL and MAESTRO_PASSWORD (environment "preview") for a test sign-in.
-name: Android emulator tests
+name: Phone emulator tests
 
 on:
   push:
@@ -44,3 +44,21 @@ jobs:
       before_maestro_tests:
         - name: Largest text size
           run: adb shell settings put system font_scale 2.0
+
+  build_ios:
+    name: Build for the iPhone simulator
+    type: build
+    params:
+      platform: ios
+      profile: e2e
+
+  iphone:
+    name: Flows on an iPhone simulator
+    needs: [build_ios]
+    type: maestro
+    environment: preview
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      flow_path: ./.maestro
+      exclude_tags: android-only
+      retries: 1

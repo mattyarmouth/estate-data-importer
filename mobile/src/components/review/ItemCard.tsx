@@ -56,7 +56,7 @@ function Comparison({ a, b }: { a: Person; b: Person }) {
       {mine.map((r, i) => {
         const same = !!r.value && !!theirs[i] && r.value.toLowerCase() === theirs[i]!.toLowerCase();
         return (
-          <View key={r.label} style={[s.cmpRow, same && { backgroundColor: "#ecfdf5" }]} accessible role="group"
+          <View key={r.label} style={[s.cmpRow, same && { backgroundColor: C.green }]} accessible role="group"
             accessibilityLabel={`${r.label}: this contact ${r.value ?? "none"}, matching contact ${theirs[i] ?? "none"}${same ? ". Same" : ""}`}>
             <View style={s.cmpLabel}>
               <Text style={T.tiny}>{r.label}</Text>
@@ -98,8 +98,8 @@ function ValueEditor({ kind, initial, label, onSave, onCancel }: {
           autoCapitalize={kind === "name" ? "words" : kind === "postcode" ? "characters" : "none"} autoCorrect={false}
           keyboardType={kind === "email" ? "email-address" : kind === "phone" ? "phone-pad" : kind === "date" ? "numbers-and-punctuation" : "default"}
           placeholder={kind === "name" ? "e.g. Mr John Smith or Mr & Mrs Smith" : kind === "phone" ? "e.g. 07700 900123" : kind === "postcode" ? "e.g. SW1A 1AA" : kind === "date" ? "dd/mm/yyyy" : ""}
-          placeholderTextColor="#94a3b8" onSubmitEditing={save} returnKeyType="done"
-          style={{ minHeight: 46, borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, fontSize: 16, backgroundColor: "#fff", color: C.text }} />
+          placeholderTextColor={C.icon} onSubmitEditing={save} returnKeyType="done"
+          style={{ minHeight: 46, borderWidth: 1, borderColor: C.field, borderRadius: 10, paddingHorizontal: 12, fontSize: 16, backgroundColor: C.card, color: C.text }} />
       )}
       {error && <Text style={{ color: C.redText, fontSize: 13 }} accessibilityRole="alert">{error}</Text>}
       <View style={{ flexDirection: "row", gap: 8 }}>
@@ -245,7 +245,7 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
 const wrapAnywhere = Platform.select<TextStyle>({ web: { overflowWrap: "anywhere" } as unknown as TextStyle, default: {} });
 
 const s = StyleSheet.create({
-  card: { backgroundColor: "#fff", borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, gap: 12 },
+  card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, gap: 12 },
   value: { ...wrapAnywhere, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: C.amberLine, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
     fontFamily: MONO, fontSize: 15, fontWeight: "600", color: C.text, overflow: "hidden" },
   decided: { alignSelf: "flex-start", backgroundColor: C.green, borderColor: C.greenLine, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },

@@ -93,7 +93,7 @@ export default function ProjectScreen() {
       {p.files.length > 0 && (
         <View style={{ gap: 8 }}>
           <Text style={T.h2} accessibilityRole="header">Files</Text>
-          <View style={{ backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
             {p.files.map((f, i) => {
               const waiting = f.run ? (f.run.waiting ?? f.run.summary?.review ?? 0) : 0;
               const total = f.run?.summary?.total ?? 0;

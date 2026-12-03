@@ -103,3 +103,44 @@ test("phone app on a 320px-wide screen: still fits, nothing cut off", async ({ p
   await expect(page.getByLabel("Customer name")).toBeVisible();
   await check(page);
 });
+
+test.describe("in dark mode", () => {
+  test.use({ colorScheme: "dark" });
+
+  test("phone app follows the phone's dark setting, with readable contrast everywhere", async ({ page, baseURL }) => {
+    await page.goto("/");
+    const bg = await page.evaluate(() => getComputedStyle(document.querySelector("#root > div") ?? document.body).backgroundColor);
+    await page.getByRole("button", { name: "Use a different server" }).click();
+    await check(page);
+    await page.getByLabel("Email").fill(EMAIL);
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByLabel("Server").fill(baseURL!);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "This phone" })).toBeVisible();
+    await check(page);
+    const card = await page.getByRole("heading", { name: "This phone" }).evaluate((h) => getComputedStyle(h).color);
+    expect(card, "headings are light on a dark background").toBe("rgb(241, 245, 249)");
+    await page.getByRole("button", { name: "New customer onboarding" }).click();
+    await expect(page.getByLabel("Customer name")).toBeVisible();
+    await check(page);
+    void bg;
+
+    // the busiest screens: column matching and the review cards
+    forgetSavedLayouts();
+    await page.getByLabel("Customer name").fill(`Dark mode customer ${Date.now()}`);
+    await page.getByRole("button", { name: "Create project" }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: "Upload a contacts file" }).click();
+    await (await chooser).setFiles(FIX("agency_contacts_export.csv"));
+    await expect(page.getByText("Match the columns").first()).toBeVisible({ timeout: 60_000 });
+    await check(page);
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText("What we worked out").first()).toBeVisible({ timeout: 60_000 });
+    for (const r of await page.getByRole("radio", { name: /day first/i }).all()) await r.click();
+    await page.getByRole("button", { name: "Start processing" }).click();
+    await expect(page.getByText("Needs your decision").first()).toBeVisible({ timeout: 120_000 });
+    await page.getByRole("button", { name: /Next to decide/ }).click();
+    await check(page);
+    await page.screenshot({ path: "test-results/phone-app-dark-review.png" });
+  });
+});

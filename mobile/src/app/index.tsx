@@ -5,14 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { api, Created, errorText, ProjectSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { n } from "@/shared/format";
-import { Alert, Button, C, Card, Field, Screen, Sheet, Skeleton, T, Tile } from "@/components/ui";
+import { Alert, Button, C, Card, Field, Screen, Sheet, Skeleton, T, Tile, Icon } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 import { useLock } from "@/lib/lock";
 import { ObserveInteractiveMarker } from "expo-observe";
 
 const LIGHT: Record<string, { color: string; text: string }> = {
-  green: { color: "#10b981", text: "All done" }, amber: { color: "#fbbf24", text: "Needs you" },
-  red: { color: "#dc2626", text: "Problem" }, grey: { color: "#cbd5e1", text: "Not started" },
+  green: { color: C.good, text: "All done" }, amber: { color: C.warning, text: "Needs you" },
+  red: { color: C.bad, text: "Problem" }, grey: { color: C.field, text: "Not started" },
 };
 
 export default function Projects() {
@@ -62,7 +62,7 @@ export default function Projects() {
       {[["In progress", open], ["Finished", finished]].map(([title, items]) => (items as ProjectSummary[]).length > 0 && (
         <View key={title as string} style={{ gap: 8 }}>
           <Text style={T.h2} accessibilityRole="header">{title as string}</Text>
-          <View style={{ backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
+          <View style={{ backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
             {(items as ProjectSummary[]).map((p, i) => {
               const l = LIGHT[p.completed ? "green" : p.light] ?? LIGHT.grey;
               return (
@@ -76,7 +76,7 @@ export default function Projects() {
                     <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
                     <Text style={T.small}>{p.completed ? "Finished" : l.text}</Text>
                   </View>
-                  <Text style={{ color: "#94a3b8", fontSize: 18 }} aria-hidden>›</Text>
+                  <Icon name="chevron-forward" color={C.icon} />
                 </Pressable>
               );
             })}

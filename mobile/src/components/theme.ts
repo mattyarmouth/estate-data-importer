@@ -1,19 +1,39 @@
-import { Platform, StyleSheet } from "react-native";
+import { Appearance, Platform, StyleSheet } from "react-native";
 
 export const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "ui-monospace, Menlo, Consolas, monospace" });
 
 /** The same palette as the website, so the two feel like one product. */
-export const C = {
-  brand: "#0f6b6b", brandDark: "#0b5858", brandLight: "#eef6f6", brandLine: "#d5eaea",
-  bg: "#f8fafc", card: "#ffffff", line: "#e2e8f0", lineSoft: "#f1f5f9",
+const LIGHT = {
+  brand: "#0f6b6b", brandDark: "#0b5858", brandLight: "#eef6f6", brandLine: "#d5eaea", onBrand: "#ffffff",
+  bg: "#f8fafc", card: "#ffffff", line: "#e2e8f0", lineSoft: "#f1f5f9", field: "#cbd5e1", icon: "#94a3b8",
   text: "#0f172a", body: "#334155", muted: "#475569", faint: "#62748e",
   amber: "#fef3c7", amberLine: "#fcd34d", amberText: "#78350f", amberSoft: "#fffbeb",
   green: "#ecfdf5", greenLine: "#a7f3d0", greenText: "#065f46", good: "#0aac23",
-  red: "#fef2f2", redLine: "#fca5a5", redText: "#991b1b",
+  red: "#fef2f2", redLine: "#fca5a5", redText: "#991b1b", danger: "#b91c1c", dangerPressed: "#991b1b",
   sky: "#f0f9ff", skyLine: "#bae6fd", skyText: "#0c4a6e",
-  violet: "#f5f3ff", violetLine: "#ddd6fe", violetText: "#4c1d95",
-  series: "#257de0", seriesLight: "#cce3fd", warning: "#fbb315", neutral: "#a3a3a3",
+  violet: "#f5f3ff", violetLine: "#ddd6fe", violetText: "#4c1d95", violetSoft: "#faf8ff",
+  series: "#257de0", seriesLight: "#cce3fd", warning: "#fbb315", neutral: "#a3a3a3", bad: "#dc2626",
+  toast: "#0f172a", toastText: "#ffffff", toastGood: "#34d399", toastBad: "#fca5a5", toastAction: "#fcd34d", footer: "rgba(255,255,255,0.97)", backdrop: "rgba(15,23,42,0.45)", shadow: "#0f172a",
 };
+type Palette = typeof LIGHT;
+
+/** The same colours for the dark setting: dark surfaces, light text, the same meanings. */
+const DARK: Palette = {
+  brand: "#0f6b6b", brandDark: "#5eead4", brandLight: "#0f2e2e", brandLine: "#134e4a", onBrand: "#ffffff",
+  bg: "#0b1220", card: "#151f30", line: "#2a3a52", lineSoft: "#1c2940", field: "#475569", icon: "#8193ab",
+  text: "#f1f5f9", body: "#d5dee9", muted: "#a9b6c8", faint: "#97a6ba",
+  amber: "#3a2a07", amberLine: "#a16207", amberText: "#fde68a", amberSoft: "#2a1f08",
+  green: "#06291c", greenLine: "#166534", greenText: "#86efac", good: "#22c55e",
+  red: "#3a1010", redLine: "#b91c1c", redText: "#fecaca", danger: "#dc2626", dangerPressed: "#b91c1c",
+  sky: "#082f49", skyLine: "#0369a1", skyText: "#bae6fd",
+  violet: "#24124a", violetLine: "#6d28d9", violetText: "#ddd6fe", violetSoft: "#1d1238",
+  series: "#60a5fa", seriesLight: "#1e3a5f", warning: "#fbbf24", neutral: "#737373", bad: "#f87171",
+  toast: "#e2e8f0", toastText: "#0f172a", toastGood: "#047857", toastBad: "#b91c1c", toastAction: "#92400e", footer: "rgba(21,31,48,0.97)", backdrop: "rgba(0,0,0,0.6)", shadow: "#000000",
+};
+
+/** Follows the phone's light/dark setting as the app opens (styles are made once, so a change applies next launch). */
+export const IS_DARK = Appearance.getColorScheme() === "dark";
+export const C: Palette = IS_DARK ? DARK : LIGHT;
 
 export const T = StyleSheet.create({
   h1: { fontSize: 24, fontWeight: "700", color: C.text },

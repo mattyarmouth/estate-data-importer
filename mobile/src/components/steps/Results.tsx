@@ -62,7 +62,7 @@ export default function Results({ runId, onBackToReview, onFind }: { runId: numb
           { label: "Imported", value: c.imported, color: C.good },
           { label: "Still waiting for your decision", value: c.waiting_for_review, color: C.warning },
           { label: "Left out by choice", value: c.left_out_by_choice, color: C.neutral },
-          { label: "Didn't pass the import checks", value: c.failed_preflight, color: "#dc2626" },
+          { label: "Didn't pass the import checks", value: c.failed_preflight, color: C.bad },
         ].filter((p) => p.value > 0 || p.label === "Imported")} />
         <Text style={[T.small, { color: balanced ? C.greenText : C.redText }]}>
           {balanced ? "✓ The numbers add up: every contact is either imported or listed as not imported." : "The numbers don't add up – please report this."}

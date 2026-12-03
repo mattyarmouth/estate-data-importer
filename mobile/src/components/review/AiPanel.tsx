@@ -16,7 +16,7 @@ function duration(a: string, b: string | null) {
   const s = Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000));
   return s < 60 ? plural(s, "second", "seconds") : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
-const violetCard = { borderColor: C.violetLine, backgroundColor: "#faf8ff" };
+const violetCard = { borderColor: C.violetLine, backgroundColor: C.violetSoft };
 
 /** "Sort it for me": our rules, then AI for the judgement calls – with an overview of everything it did. */
 export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecisions: () => void }) {
@@ -162,7 +162,7 @@ function GroupRow({ g, first, open, onToggle, onReview, aiUndone }: { g: AiGroup
         style={({ pressed }) => [{ padding: 12, gap: 4, minHeight: 44 }, pressed && { backgroundColor: C.lineSoft }]}>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Text style={[T.body, { flex: 1, color: C.text, fontWeight: "500" }]}>{g.title}</Text>
-          <Text style={{ color: "#94a3b8" }}>{open ? "▴" : "▾"}</Text>
+          <Text style={{ color: C.icon }}>{open ? "▴" : "▾"}</Text>
         </View>
         <Text style={T.small}>
           {[rules > 0 ? `${n(rules)} by rules` : null, ai > 0 ? `${n(ai)} by AI` : null, g.left > 0 ? `${n(g.left)} left for you` : null].filter(Boolean).join(" · ")}
@@ -175,7 +175,7 @@ function GroupRow({ g, first, open, onToggle, onReview, aiUndone }: { g: AiGroup
             <>
               <Text style={T.small}><Text style={T.strong}>AI: </Text>{line(g.by_ai)}. Some of its decisions:</Text>
               {g.ai_examples.map((e) => (
-                <View key={e.fingerprint} style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 8 }}>
+                <View key={e.fingerprint} style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 8, padding: 8 }}>
                   <Text style={T.small}><Text style={{ fontFamily: MONO, color: C.text }}>{e.value || "(blank)"}</Text> → <Text style={T.strong}>{e.choice}</Text></Text>
                   <Text style={T.tiny}>{e.reason}</Text>
                 </View>
@@ -186,7 +186,7 @@ function GroupRow({ g, first, open, onToggle, onReview, aiUndone }: { g: AiGroup
             <>
               <Text style={T.small}><Text style={T.strong}>Left for you</Text> – the AI wasn't sure, or its answer didn't pass our checks:</Text>
               {g.left_examples.map((e) => (
-                <View key={e.fingerprint} style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.amberLine, borderRadius: 8, padding: 8 }}>
+                <View key={e.fingerprint} style={{ backgroundColor: C.card, borderWidth: 1, borderColor: C.amberLine, borderRadius: 8, padding: 8 }}>
                   <Text style={T.small}><Text style={{ fontFamily: MONO, color: C.text }}>{e.value || "(blank)"}</Text>{e.suggestion ? <> – it suggests <Text style={T.strong}>{e.suggestion}</Text></> : null}</Text>
                   <Text style={T.tiny}>{e.reason}{e.why_not ? ` ${e.why_not}` : ""}</Text>
                 </View>

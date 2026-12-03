@@ -4,7 +4,7 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/auth";
 import { DEFAULT_SERVER, errorText } from "@/lib/api";
-import { Alert, Button, C, Field, T } from "@/components/ui";
+import { Alert, Button, C, Field, Icon, T } from "@/components/ui";
 import { ObserveInteractiveMarker } from "expo-observe";
 
 export default function Login() {
@@ -31,12 +31,12 @@ export default function Login() {
           <ObserveInteractiveMarker />
           <View style={{ alignItems: "center", gap: 12 }}>
             <View style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#fff", fontSize: 28, fontWeight: "700" }} accessibilityElementsHidden>⇧</Text>
+              <Icon name="cloud-upload-outline" size={30} color={C.onBrand} />
             </View>
             <Text style={T.h1} accessibilityRole="header">Data Importer</Text>
             <Text style={[T.body, { textAlign: "center" }]}>Sign in to check and tidy your customers' contacts.</Text>
           </View>
-          <View style={{ gap: 16, backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 20 }}>
+          <View style={{ gap: 16, backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 20 }}>
             <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" testID="email" />
             <Field label="Password" value={password} onChangeText={setPassword} secure autoComplete="current-password" onSubmit={submit} testID="password" />
             {showServer && (

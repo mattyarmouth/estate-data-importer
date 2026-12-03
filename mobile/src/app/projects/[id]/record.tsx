@@ -3,7 +3,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, RecordDetail } from "@/lib/api";
 import { n } from "@/shared/format";
-import { C, Card, Loading, Pill, Screen, T } from "@/components/ui";
+import { C, Card, Icon, Loading, Pill, Screen, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 
 /** One record: where it came from and everything that happened to it. Its own screen, so Back returns to the search. */
@@ -44,9 +44,11 @@ function Detail({ d }: { d: RecordDetail }) {
       {(d.changes.length > 0 || d.issues.length > 0) && (
         <Card>
           <Text style={T.h3}>What happened</Text>
-          {d.changes.map((c, i) => <Text key={`c${i}`} style={T.body}>✓ {c.text}</Text>)}
+          {d.changes.map((c, i) => (
+            <View key={`c${i}`} style={{ flexDirection: "row", gap: 6 }}><Icon name="checkmark-circle" color={C.good} /><Text style={[T.body, { flex: 1 }]}>{c.text}</Text></View>
+          ))}
           {d.issues.map((x, i) => (
-            <Text key={`i${i}`} style={T.body}>{x.needs_decision ? "⏳" : "•"} {x.text}{x.decision ? ` – you chose: ${x.decision}` : x.needs_decision ? " – waiting for a decision" : ""}</Text>
+            <Text key={`i${i}`} style={T.body}>{x.needs_decision ? "Waiting: " : ""}{x.text}{x.decision ? ` – you chose: ${x.decision}` : x.needs_decision ? " – waiting for a decision" : ""}</Text>
           ))}
         </Card>
       )}

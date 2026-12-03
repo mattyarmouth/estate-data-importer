@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "@/components/OfflineBanner";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { api, ValuesPage } from "@/lib/api";
 import { n } from "@/shared/format";
 import { Button, C, Checkbox, Field, Loading, T } from "@/components/ui";
@@ -33,17 +33,22 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
   const [tab, setTab] = useState<Tab>(startTab);
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const data = useQuery({
-    queryKey: ["values", runId, code, tab, search, page],
-    queryFn: ({ signal }) => api<ValuesPage>(`/runs/${runId}/issues/${code}?status=${tab}&page=${page}&page_size=20&q=${encodeURIComponent(search)}`, { signal }),
+  // more load as you scroll to the end; no paging buttons
+  const data = useInfiniteQuery({
+    queryKey: ["values", runId, code, tab, search],
+    initialPageParam: 1,
+    queryFn: ({ signal, pageParam }) =>
+      api<ValuesPage>(`/runs/${runId}/issues/${code}?status=${tab}&page=${pageParam}&page_size=30&q=${encodeURIComponent(search)}`, { signal }),
+    getNextPageParam: (last) => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
   });
-  const d = data.data;
+  const pagesLoaded = data.data?.pages;
+  const d = pagesLoaded?.[0];
+  const items = useMemo(() => pagesLoaded?.flatMap((p) => p.items) ?? [], [pagesLoaded]);
   const selectable = tab === "undecided" || tab === "all";
-  const pageFps = d?.items.filter((i) => !i.decision).map((i) => i.fingerprint) ?? [];
+  const pageFps = items.filter((i) => !i.decision).map((i) => i.fingerprint);
   const allOnPage = pageFps.length > 0 && pageFps.every((f) => selected.has(f));
   const toggle = (fp: string, on: boolean) => setSelected((s) => { const nn = new Set(s); if (on) nn.add(fp); else nn.delete(fp); return nn; });
   const bulk = async (run: () => Promise<{ ok: boolean; error?: string }>) => {
@@ -53,27 +58,27 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
     if (r.ok) setSelected(new Set()); else setError((r as { error: string }).error);
   };
   const choices = d?.options.filter((o) => o.id !== "edit" && o.id !== "edit_value") ?? [];
-  const pages = d ? Math.ceil(d.total / d.page_size) : 1;
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <OfflineBanner />
       <FlatList renderScrollComponent={(props) => <KeyboardAwareScrollView {...props} bottomOffset={24} />}
-        data={d?.items ?? []} keyExtractor={(i) => i.fingerprint} keyboardShouldPersistTaps="handled"
+        data={items} keyExtractor={(i) => i.fingerprint} keyboardShouldPersistTaps="handled"
+        onEndReached={() => { if (data.hasNextPage && !data.isFetchingNextPage) data.fetchNextPage(); }} onEndReachedThreshold={0.5}
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}
         ListHeaderComponent={
           <View style={{ gap: 12, marginBottom: 4 }}>
             {d && <Text style={T.small}>{d.description} {d.consequence}</Text>}
-            <View style={{ flexDirection: "row", backgroundColor: "#e2e8f0", borderRadius: 10, padding: 3 }} accessibilityRole="tablist">
+            <View style={{ flexDirection: "row", backgroundColor: C.line, borderRadius: 10, padding: 3 }} accessibilityRole="tablist">
               {TABS.map(([id, label]) => (
-                <Pressable key={id} onPress={() => { setTab(id); setPage(1); setSelected(new Set()); }} accessibilityRole="tab" aria-selected={tab === id}
-                  style={[{ flex: 1, minHeight: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" }, tab === id && { backgroundColor: "#fff" }]}>
+                <Pressable key={id} onPress={() => { setTab(id); setSelected(new Set()); }} accessibilityRole="tab" aria-selected={tab === id}
+                  style={[{ flex: 1, minHeight: 44, borderRadius: 8, alignItems: "center", justifyContent: "center" }, tab === id && { backgroundColor: C.card }]}>
                   <Text style={[T.small, { fontWeight: "600" }, tab === id && { color: C.text }]}>{label}</Text>
                 </Pressable>
               ))}
             </View>
-            <Field label="Search" value={q} onChangeText={setQ} placeholder="Value, name or reference" onSubmit={() => { setSearch(q.trim()); setPage(1); }} />
-            {d && <Text style={T.tiny}>{n(d.total)} {d.total === 1 ? "item" : "items"}{pages > 1 ? ` · page ${page} of ${pages}` : ""}</Text>}
+            <Field label="Search" value={q} onChangeText={setQ} placeholder="Value, name or reference" onSubmit={() => setSearch(q.trim())} />
+            {d && <Text style={T.tiny}>{n(d.total)} {d.total === 1 ? "item" : "items"}{items.length < d.total ? ` · showing ${n(items.length)}` : ""}</Text>}
             {data.isLoading && <Loading />}
             {data.isError && <ErrorView error={data.error} fallback="We couldn't load these items." onRetry={() => data.refetch()} />}
           </View>
@@ -83,17 +88,13 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
           <ItemCard item={item} options={d!.options} code={code} kind={d!.field_kind}
             selectable={selectable && !item.decision} selected={selected.has(item.fingerprint)} onSelect={(v) => toggle(item.fingerprint, v)} />
         )}
-        ListFooterComponent={d && pages > 1 ? (
-          <View style={{ flexDirection: "row", gap: 8, marginTop: 4 }}>
-            <Button title="Previous" variant="secondary" disabled={page === 1} onPress={() => setPage(page - 1)} style={{ flex: 1 }} />
-            <Button title="Next" variant="secondary" disabled={page >= pages} onPress={() => setPage(page + 1)} style={{ flex: 1 }} />
-          </View>
-        ) : undefined}
+        ListFooterComponent={data.isFetchingNextPage ? <Loading label="Loading more" />
+          : data.hasNextPage ? <Button title="Show more" variant="secondary" onPress={() => data.fetchNextPage()} /> : undefined}
       />
       {selectable && d && pageFps.length > 0 && (
-        <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: "#fff", paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 + insets.bottom, gap: 6 }}>
+        <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 + insets.bottom, gap: 6 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-            <Checkbox label="Select all on this page" checked={allOnPage}
+            <Checkbox label={`Select all ${n(pageFps.length)} shown`} checked={allOnPage}
               onChange={(on) => setSelected((s) => { const nn = new Set(s); pageFps.forEach((f) => (on ? nn.add(f) : nn.delete(f))); return nn; })} />
             <Text style={T.small}>{selected.size} selected</Text>
           </View>

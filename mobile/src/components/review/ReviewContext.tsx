@@ -1,10 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
-import { useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, DecisionReply } from "@/lib/api";
+import { InfiniteData, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError, DecisionReply, ValuesPage } from "@/lib/api";
 import { feel } from "@/lib/haptics";
 import { failed } from "@/lib/telemetry";
-import { Confirm } from "../ui";
+import { C, Confirm, Icon } from "../ui";
 
 export type Result = { ok: true; message: string } | { ok: false; error: string };
 type Ctx = {
@@ -39,6 +39,25 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
     await Promise.all(["review", "values", "ai", "file", "groups"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   }, [qc]);
 
+  /** Show a decision straight away on every list that holds the item; the server's answer then confirms or undoes it. */
+  const showDecided = useCallback((body: Record<string, unknown>) => {
+    const fps = body.fingerprints as string[] | undefined, action = body.action as string | undefined;
+    if (!fps?.length || !action) return;
+    const mark = (page: ValuesPage): ValuesPage => ({
+      ...page,
+      items: page.items.map((i) => (fps.includes(i.fingerprint) && !i.decision ? {
+        ...i, decision: {
+          action, label: page.options.find((o) => o.id === action)?.label ?? action,
+          value: (body.value as string | undefined) ?? null, source: "person" as const, reason: null,
+        },
+      } : i)),
+    });
+    qc.setQueriesData<ValuesPage | InfiniteData<ValuesPage>>({ queryKey: ["values"] }, (old) => {
+      if (!old) return old;
+      return "pages" in old ? { ...old, pages: old.pages.map(mark) } : mark(old);
+    });
+  }, [qc]);
+
   const post = useCallback(async (path: string, body: Record<string, unknown>): Promise<Result> => {
     // One attempt; a big change comes back asking for confirmation, and is then sent once more with confirm: true.
     const attempt = async (b: Record<string, unknown>): Promise<Result | { confirm: string }> => {
@@ -58,6 +77,8 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
       }
     };
     const first = await attempt(body);
+    // not done (refused, or a big change waiting for "are you sure?"): put back anything shown as decided too early
+    if ("confirm" in first || !first.ok) await refresh();
     if (!("confirm" in first)) return first;
     return new Promise<Result>((resolve) => setConfirm({
       message: first.confirm, resolve,
@@ -84,7 +105,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
 
   const value: Ctx = {
     runId, refresh, undo,
-    decide: (body) => post(`/runs/${runId}/decisions`, body),
+    decide: (body) => { showDecided(body); return post(`/runs/${runId}/decisions`, body); },
     applyRecommendations: (body) => post(`/runs/${runId}/recommendations/apply`, body),
     bringBack: (code, fingerprints) => post(`/runs/${runId}/decisions/clear`, { code, fingerprints }),
   };
@@ -98,16 +119,16 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
       {toast && (
         <View pointerEvents="box-none" style={{ position: "absolute", left: 12, right: 12, bottom: 16 + toastOffset, alignItems: "center" }}>
           <View accessibilityRole="alert" accessibilityLiveRegion="polite"
-            style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0f172a", borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, maxWidth: 560, width: "100%",
-              shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 }}>
-            <Text style={{ color: "#fff", flex: 1, paddingVertical: 8, fontSize: 14 }}><Text style={{ color: toast.failed ? "#fca5a5" : "#34d399" }} aria-hidden>{toast.failed ? "! " : "✓ "}</Text>{toast.message}</Text>
+            style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: C.toast, borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, maxWidth: 560, width: "100%",
+              shadowColor: C.shadow, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 }}>
+            <Text style={{ color: C.toastText, flex: 1, paddingVertical: 8, fontSize: 14 }}><Text style={{ color: toast.failed ? C.toastBad : C.toastGood }} aria-hidden>{toast.failed ? "! " : "✓ "}</Text>{toast.message}</Text>
             {toast.groupId && (
               <Pressable onPress={() => undo(toast.groupId!)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
-                <Text style={{ color: "#fcd34d", fontWeight: "700" }}>Undo</Text>
+                <Text style={{ color: C.toastAction, fontWeight: "700" }}>Undo</Text>
               </Pressable>
             )}
             <Pressable onPress={() => setToast(null)} accessibilityRole="button" accessibilityLabel="Dismiss" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ color: "#cbd5e1", fontSize: 16 }}>✕</Text>
+              <Icon name="close" color={C.toastText} />
             </Pressable>
           </View>
         </View>

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, IssueGroup, ValuesPage } from "@/lib/api";
 import { n } from "@/shared/format";
-import { Button, C, Loading, Pill, T } from "../ui";
+import { Button, C, Loading, Pill, T, Icon } from "../ui";
 import { ItemCard } from "./ItemCard";
 import { useReview } from "./ReviewContext";
 
@@ -41,17 +41,17 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
     return (
       <Pressable onPress={() => router.push(reviewHref(runId, group, "decided"))} accessibilityRole="button"
         style={({ pressed }) => [{ paddingVertical: 12, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 10 }, pressed && { backgroundColor: C.lineSoft }]}>
-        <Text style={{ color: C.good, fontWeight: "700" }} aria-hidden>✓</Text>
+        <Icon name="checkmark-circle" size={20} color={C.good} />
         <View style={{ flex: 1 }}>
           <Text style={[T.body, { color: C.text, fontWeight: "500" }]}>{group.title}</Text>
           {decidedText ? <Text style={[T.small, { color: C.greenText }]}>Decided: {decidedText}</Text> : null}
         </View>
-        <Text style={{ color: "#94a3b8", fontSize: 18 }} aria-hidden>›</Text>
+        <Icon name="chevron-forward" color={C.icon} />
       </Pressable>
     );
   }
   return (
-    <View style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: info ? C.line : C.amberLine, borderRadius: 14, overflow: "hidden" }}
+    <View style={{ backgroundColor: C.card, borderWidth: 1, borderColor: info ? C.line : C.amberLine, borderRadius: 14, overflow: "hidden" }}
       accessibilityLabel={group.title} testID={`issue-${group.code}`}>
       <View style={{ padding: 14, gap: 8 }}>
         <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>

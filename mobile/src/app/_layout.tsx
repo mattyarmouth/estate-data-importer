@@ -13,7 +13,9 @@ import { connectQueriesToDevice } from "@/lib/lifecycle";
 import { clearDownloads } from "@/lib/download";
 import { LockProvider } from "@/lib/lock";
 import { screenFor } from "@/lib/deepLink";
+import { UpdateBanner } from "@/components/UpdateBanner";
 import { Button, C, Loading, T } from "@/components/ui";
+import { IS_DARK } from "@/components/theme";
 
 // Startup and per-screen timings, and crashes, go to the Expo project's Observe dashboard. No customer data:
 // only screen patterns (/files/[id]) and record numbers, never names or values.
@@ -48,7 +50,7 @@ function Navigator() {
   if (!ready) return <Loading label="Starting…" />;
   return (
     <Stack screenOptions={{
-      headerStyle: { backgroundColor: "#fff" }, headerTintColor: C.brandDark, headerTitleStyle: { color: C.text, fontWeight: "600" },
+      headerStyle: { backgroundColor: C.card }, headerTintColor: C.brandDark, headerTitleStyle: { color: C.text, fontWeight: "600" },
       headerBackButtonDisplayMode: "minimal", contentStyle: { backgroundColor: C.bg },
     }}>
       <Stack.Protected guard={signedIn}>
@@ -92,7 +94,8 @@ function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <LockProvider>
-            <StatusBar style="dark" />
+            <StatusBar style={IS_DARK ? "light" : "dark"} />
+            <UpdateBanner />
             <Navigator />
           </LockProvider>
         </AuthProvider>

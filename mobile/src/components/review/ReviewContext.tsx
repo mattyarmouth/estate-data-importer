@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError, DecisionReply } from "@/lib/api";
 import { feel } from "@/lib/haptics";
 import { failed } from "@/lib/telemetry";
 import { Confirm } from "../ui";
@@ -43,9 +43,10 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
     // One attempt; a big change comes back asking for confirmation, and is then sent once more with confirm: true.
     const attempt = async (b: Record<string, unknown>): Promise<Result | { confirm: string }> => {
       try {
-        const r = await api<{ message: string; group_id?: string }>(path, { method: "POST", body: b });
+        // decisions, recommendations and bring-back all reply with a message and the group to undo
+        const r = await api<Pick<DecisionReply, "message"> & { group_id?: string | null }>(path, { method: "POST", body: b });
         await refresh();
-        show({ message: r.message, groupId: r.group_id });
+        show({ message: r.message, groupId: r.group_id ?? undefined });
         feel.saved();
         return { ok: true, message: r.message };
       } catch (e) {

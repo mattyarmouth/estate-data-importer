@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths, UploadType } from "expo-file-system";
-import { api, ApiError, authHeaders, currentSession, notifyUnauthorised } from "./api";
+import { api, ApiError, authHeaders, Created, currentSession, notifyUnauthorised } from "./api";
 
 export const MAX_UPLOAD_MB = 200; // matches the server limit
 const OK = /\.(csv|tsv|txt|xlsx|xlsm)$/i;
@@ -32,7 +32,7 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
   if (Platform.OS === "web") {
     const form = new FormData();
     form.append("file", file.webFile!);
-    return api<{ id: number }>(path, { method: "POST", form, signal, timeoutMs: 15 * 60_000 });
+    return api<Created>(path, { method: "POST", form, signal, timeoutMs: 15 * 60_000 });
   }
 
   const dir = new Directory(Paths.cache, `upload-${Date.now()}`);
@@ -59,7 +59,7 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
     if (res.status < 200 || res.status >= 300) {
       throw new ApiError(res.status, data?.detail ?? "The upload failed. Please try again.", `POST ${path} → HTTP ${res.status}`);
     }
-    return data as { id: number };
+    return data as Created;
   } finally {
     // contact lists shouldn't linger on the phone
     try { dir.delete(); } catch { /* the cache is cleared by the system anyway */ }

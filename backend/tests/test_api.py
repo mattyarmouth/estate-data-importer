@@ -1024,13 +1024,20 @@ def test_responses_match_the_contract_the_apps_are_built_against(client, monkeyp
     monkeypatch.setattr(ai_review, "call_model", fake)
 
     phone = TestClient(app)
-    phone.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True, "device_name": "Pixel"}, headers=H)
-    got = {"me": client.get("/api/auth/me").json(), "devices": client.get("/api/auth/devices").json()}
-    pid = new_project(client, "Contract Lettings")
+    signed_in = phone.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True, "device_name": "Pixel"},
+                           headers=H).json()
+    got = {"me": client.get("/api/auth/me").json(), "devices": client.get("/api/auth/devices").json(),
+           "login_reply": {**signed_in, "token": "redacted"}}
+    created = client.post("/api/projects", json={"name": "Contract Lettings", "source_system": "OldCRM"}, headers=H).json()
+    got["create_project_reply"] = created
+    pid = created["id"]
     # a file whose columns need matching, and one with a question to answer
     mfid = upload(client, pid, TORTURE / "swapped_name_columns.csv")
     qfid = upload(client, pid, TORTURE / "ambiguous_dates.csv")
-    fid = upload(client, pid, SAMPLE_CONTACTS)
+    with open(SAMPLE_CONTACTS, "rb") as fh:
+        got["upload_reply"] = client.post(f"/api/projects/{pid}/files", headers=H,
+                                          files={"file": (SAMPLE_CONTACTS.name, fh, "text/csv")}).json()
+    fid = got["upload_reply"]["id"]
     work()
     if client.get(f"/api/files/{mfid}").json()["status"] == "mapping":   # unless an earlier test saved this layout
         m = client.get(f"/api/files/{mfid}/mapping").json()["mapping"]
@@ -1050,6 +1057,14 @@ def test_responses_match_the_contract_the_apps_are_built_against(client, monkeyp
     client.post(f"/api/runs/{rid}/ai", headers=H)
     work()
     vals = client.get(f"/api/runs/{rid}/issues/NAME_ORDER_UNCLEAR").json()["items"]
+    waiting = next(g for g in client.get(f"/api/runs/{rid}/issues").json()["needs_decision"] if g["undecided_records"])
+    item = client.get(f"/api/runs/{rid}/issues/{waiting['code']}?status=undecided").json()["items"][0]
+    choice = next(o["id"] for o in waiting["options"] if o["id"] == "exclude")
+    got["decision_reply"] = client.post(f"/api/runs/{rid}/decisions", headers=H, json={
+        "code": waiting["code"], "action": choice, "fingerprints": [item["fingerprint"]]}).json()
+    assert got["decision_reply"]["group_id"]
+    got["undo_reply"] = client.post(f"/api/decision-groups/{got['decision_reply']['group_id']}/undo", headers=H).json()
+    assert "detail" not in got["undo_reply"]
     client.post(f"/api/runs/{rid}/decisions", headers=H,
                 json={"code": "NAME_ORDER_UNCLEAR", "action": "surname_first", "fingerprints": [vals[0]["fingerprint"]]})
     client.post(f"/api/runs/{rid}/decisions", headers=H, json={"code": "NAME_JUNK", "action": "exclude", "all_undecided": True})
@@ -1060,7 +1075,7 @@ def test_responses_match_the_contract_the_apps_are_built_against(client, monkeyp
     got["left_out"] = client.get(f"/api/runs/{rid}/left-out").json()
     got["decision_groups"] = client.get(f"/api/runs/{rid}/decision-groups").json()
     got["ai"] = client.get(f"/api/runs/{rid}/ai").json()
-    client.post(f"/api/runs/{rid}/exports", headers=H)
+    got["export_reply"] = client.post(f"/api/runs/{rid}/exports", headers=H).json()
     work()
     got["results"] = client.get(f"/api/runs/{rid}/results").json()
     got["file"] = client.get(f"/api/files/{fid}").json()

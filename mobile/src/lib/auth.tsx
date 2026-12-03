@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useState 
 import { Platform } from "react-native";
 import * as Device from "expo-device";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
+import { api, ApiError, configure, LoginReply, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
 import { storage } from "./storage";
 import { clearDownloads } from "./download";
 
@@ -62,7 +62,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = async (srv: string, mail: string, password: string) => {
     const s = normaliseServer(srv || DEFAULT_SERVER);
     configure(s, null);
-    const r = await api<{ token: string }>("/auth/login", { method: "POST", body: { email: mail.trim(), password, app: true, device_name: thisDeviceName() } });
+    const r = await api<LoginReply>("/auth/login", { method: "POST", body: { email: mail.trim(), password, app: true, device_name: thisDeviceName() } });
+    if (!r.token) throw new ApiError(500, "The server didn't give this app a sign-in. Is it the right address?", "login reply had no token");
     configure(s, r.token);
     await Promise.all([storage.set(K_TOKEN, r.token), storage.set(K_SERVER, s), storage.set(K_EMAIL, mail.trim())]);
     setServer(s);

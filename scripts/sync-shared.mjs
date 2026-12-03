@@ -21,6 +21,8 @@ const CONTRACT = {
   questions: "QuestionsData", run: "Run", review: "Review", values: "ValuesPage",
   left_out: "LeftOut", decision_groups: "RecentGroup[]", ai: "AiStatus", results: "Results", explain: "Hit[]",
   record: "RecordDetail", phone_app: "PhoneApp",
+  login_reply: "LoginReply", create_project_reply: "Created", upload_reply: "Created", export_reply: "Created",
+  decision_reply: "DecisionReply", undo_reply: "OkReply",
 };
 
 const files = {};

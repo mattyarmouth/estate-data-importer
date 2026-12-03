@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Platform, Pressable, Switch, Text, View } from "react-native";
 import { Stack, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { api, errorText, ProjectSummary } from "@/lib/api";
+import { api, Created, errorText, ProjectSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { n } from "@/shared/format";
 import { Alert, Button, C, Card, Field, Screen, Sheet, Skeleton, T, Tile } from "@/components/ui";
@@ -27,7 +27,7 @@ export default function Projects() {
   const create = async () => {
     setBusy(true); setError(null);
     try {
-      const r = await api<{ id: number }>("/projects", { method: "POST", body: { name: name.trim(), source_system: source.trim() || null } });
+      const r = await api<Created>("/projects", { method: "POST", body: { name: name.trim(), source_system: source.trim() || null } });
       setCreating(false); setName(""); setSource("");
       projects.refetch();
       router.push(`/projects/${r.id}`);

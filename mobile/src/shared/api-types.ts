@@ -6,22 +6,29 @@
  * and scripts/sync-shared.mjs turns that into a file both apps type-check, so a field added, renamed or removed on
  * the server fails the build until these types say the same.
  */
+
+/** checking → mapping → questions → processing → review → exporting → done; or failed */
+export type FileStatus = "checking" | "mapping" | "questions" | "processing" | "review" | "exporting" | "done" | "failed";
+export type RunStatus = "queued" | "processing" | "review" | "failed";
+export type ExportStatus = "queued" | "running" | "done" | "failed";
+/** a project's overall state: green all done, amber something needs you, red a file failed, grey nothing yet / busy */
+export type Light = "green" | "amber" | "red" | "grey";
 export type RunInfo = {
-  id: number; status: string; progress_done: number; progress_total: number; error: string | null; waiting: number | null;
+  id: number; status: RunStatus; progress_done: number; progress_total: number; error: string | null; waiting: number | null;
   summary: { total: number; clean: number; review: number } | null;
 };
 /** GET /runs/{id}: progress of one processing run */
-export type Run = { id: number; file_id: number; status: string; progress_done: number; progress_total: number; error: string | null };
+export type Run = { id: number; file_id: number; status: RunStatus; progress_done: number; progress_total: number; error: string | null };
 export type FileInfo = {
-  id: number; name: string; status: string; error: string | null; rows: number | null; progress_done: number;
+  id: number; name: string; status: FileStatus; error: string | null; rows: number | null; progress_done: number;
   size_bytes: number; created_at: string; warnings: string[]; recipe_name: string | null; project_id: number;
-  project_name?: string; run: RunInfo | null; export: { id: number; status: string; error: string | null } | null;
+  project_name?: string; run: RunInfo | null; export: { id: number; status: ExportStatus; error: string | null } | null;
 };
 export type Project = {
   id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean;
   completed_at: string | null; deletes_on: string | null; files_deleted_at: string | null; retention_days: number;
 };
-export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; files_done: number; contacts: number; light: string; created_at: string; completed: boolean };
+export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; files_done: number; contacts: number; light: Light; created_at: string; completed: boolean };
 export type Option = { id: string; label: string; default: boolean };
 export type Advice = { action: string; label: string; reason: string; value: string | null; apply_ready: boolean };
 export type GroupAdvice = { applicable_records: number; single: boolean; action: string; label: string; reason: string; breakdown: { label: string; records: number }[] };
@@ -83,9 +90,9 @@ export type LeftOut = {
 };
 export type Results = {
   export: null | {
-    id: number; status: string; error: string | null; batch_id: string;
+    id: number; status: ExportStatus; error: string | null; batch_id: string;
     counts: null | { rows_in: number; imported: number; not_imported: number; waiting_for_review: number; left_out_by_choice: number; failed_preflight: number };
-    files: { name: string; rows: number | null; bytes: number; kind: string; sha256: string }[];
+    files: { name: string; rows: number | null; bytes: number; kind: "import" | "not_imported" | "summary"; sha256: string }[];
     changes: { text: string; count: number }[]; reasons: { text: string; count: number }[];
   };
 };
@@ -118,3 +125,9 @@ export type Device = {
   current: boolean;
 };
 export type FieldKind = NonNullable<ValuesPage["field_kind"]>;
+
+// ---- replies to actions
+export type LoginReply = { ok: true; token?: string };
+export type Created = { id: number };
+export type DecisionReply = { message: string; group_id: string | null; records: number };
+export type OkReply = { ok: true };

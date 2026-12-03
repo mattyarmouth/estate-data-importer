@@ -1,6 +1,6 @@
 // GENERATED from shared/contract/responses.json by scripts/sync-shared.mjs – edit the original, then run: node scripts/sync-shared.mjs
 // Real server responses. If this file doesn't type-check, the server and shared/api-types.ts disagree.
-import type { AiStatus, Device, FileInfo, Hit, LeftOut, MappingData, Me, PhoneApp, Project, ProjectSummary, QuestionsData, RecentGroup, RecordDetail, Results, Review, Run, ValuesPage } from "./api-types";
+import type { AiStatus, Created, DecisionReply, Device, FileInfo, Hit, LeftOut, LoginReply, MappingData, Me, OkReply, PhoneApp, Project, ProjectSummary, QuestionsData, RecentGroup, RecordDetail, Results, Review, Run, ValuesPage } from "./api-types";
 
 export const recorded = {
   me: {
@@ -11,28 +11,28 @@ export const recorded = {
   devices: [
     {
       "current": false,
-      "expires_at": "2027-01-02T21:22:07.084894+00:00",
+      "expires_at": "2027-01-02T22:12:45.478021+00:00",
       "id": 2,
       "kind": "phone",
-      "last_used_at": "2026-12-03T21:22:07.084900+00:00",
+      "last_used_at": "2026-12-03T22:12:45.478028+00:00",
       "name": "Pixel",
-      "signed_in_at": "2026-12-03T21:22:07.087187+00:00"
+      "signed_in_at": "2026-12-03T22:12:45.480265+00:00"
     },
     {
       "current": true,
-      "expires_at": "2026-12-04T05:22:06.962372+00:00",
+      "expires_at": "2026-12-04T06:12:45.340968+00:00",
       "id": 1,
       "kind": "browser",
-      "last_used_at": "2026-12-03T21:22:06.962378+00:00",
+      "last_used_at": "2026-12-03T22:12:45.340977+00:00",
       "name": "A browser",
-      "signed_in_at": "2026-12-03T21:22:06.966944+00:00"
+      "signed_in_at": "2026-12-03T22:12:45.346563+00:00"
     }
   ] satisfies Device[],
   projects: [
     {
       "completed": false,
       "contacts": 1021,
-      "created_at": "2026-12-03T21:22:07.125401+00:00",
+      "created_at": "2026-12-03T22:12:45.514840+00:00",
       "files": 4,
       "files_done": 1,
       "id": 1,
@@ -47,7 +47,7 @@ export const recorded = {
     "deletes_on": null,
     "files": [
       {
-        "created_at": "2026-12-03T21:22:07.338229+00:00",
+        "created_at": "2026-12-03T22:12:45.775030+00:00",
         "error": null,
         "export": null,
         "id": 4,
@@ -62,7 +62,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:22:07.177278+00:00",
+        "created_at": "2026-12-03T22:12:45.564347+00:00",
         "error": null,
         "export": {
           "error": null,
@@ -93,7 +93,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:22:07.163279+00:00",
+        "created_at": "2026-12-03T22:12:45.549033+00:00",
         "error": null,
         "export": null,
         "id": 2,
@@ -108,7 +108,7 @@ export const recorded = {
         "warnings": []
       },
       {
-        "created_at": "2026-12-03T21:22:07.142759+00:00",
+        "created_at": "2026-12-03T22:12:45.530262+00:00",
         "error": null,
         "export": null,
         "id": 1,
@@ -130,7 +130,7 @@ export const recorded = {
     "source_system": "OldCRM"
   } satisfies Project,
   file: {
-    "created_at": "2026-12-03T21:22:07.177278+00:00",
+    "created_at": "2026-12-03T22:12:45.564347+00:00",
     "error": null,
     "export": {
       "error": null,
@@ -1060,52 +1060,52 @@ export const recorded = {
   } satisfies LeftOut,
   decision_groups: [
     {
-      "at": "2026-12-03T21:22:07.830550+00:00",
+      "at": "2026-12-03T22:12:46.488683+00:00",
       "choice": "Leave out",
-      "group_id": "82837a05-7108-4fb5-9571-7397a5b55118",
+      "group_id": "a85f3244-932f-4218-b9cc-2ee833d802b6",
       "records": 4,
       "source": "person",
       "title": "Not a real name (like 'Occupier' or 'TBC')"
     },
     {
-      "at": "2026-12-03T21:22:07.779527+00:00",
+      "at": "2026-12-03T22:12:46.322257+00:00",
       "choice": "Leave the postcode blank",
-      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
+      "group_id": "ace5c4bc-f6a4-4a5f-afba-935b3af130c5",
       "records": 1,
       "source": "rule",
       "title": "Postcodes aren't valid UK postcodes"
     },
     {
-      "at": "2026-12-03T21:22:07.776346+00:00",
-      "choice": "Keep both",
-      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
-      "records": 8,
-      "source": "rule",
-      "title": "Contacts might be duplicates"
-    },
-    {
-      "at": "2026-12-03T21:22:07.767269+00:00",
+      "at": "2026-12-03T22:12:46.315130+00:00",
       "choice": "Keep as it is",
-      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
+      "group_id": "ace5c4bc-f6a4-4a5f-afba-935b3af130c5",
       "records": 1,
       "source": "rule",
       "title": "Couples have an initial or first name we couldn't give to one person"
     },
     {
-      "at": "2026-12-03T21:22:07.762959+00:00",
+      "at": "2026-12-03T22:12:46.307172+00:00",
+      "choice": "Keep both",
+      "group_id": "ace5c4bc-f6a4-4a5f-afba-935b3af130c5",
+      "records": 8,
+      "source": "rule",
+      "title": "Contacts might be duplicates"
+    },
+    {
+      "at": "2026-12-03T22:12:46.300300+00:00",
       "choice": "Leave the email blank",
-      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
+      "group_id": "ace5c4bc-f6a4-4a5f-afba-935b3af130c5",
       "records": 1,
       "source": "rule",
       "title": "Email addresses aren't valid"
     },
     {
-      "at": "2026-12-03T21:22:07.738235+00:00",
-      "choice": "Hide the card number (recommended)",
-      "group_id": "1b8b1c00-cbd9-48ae-b7bd-cdeda3ecd78c",
+      "at": "2026-12-03T22:12:46.260178+00:00",
+      "choice": "Leave the phone blank",
+      "group_id": "ace5c4bc-f6a4-4a5f-afba-935b3af130c5",
       "records": 1,
       "source": "rule",
-      "title": "Notes contain a payment card number"
+      "title": "Phone numbers were damaged before export"
     }
   ] satisfies RecentGroup[],
   ai: {
@@ -1124,7 +1124,7 @@ export const recorded = {
       "cost_usd": 0,
       "done": 17,
       "error": null,
-      "finished_at": "2026-12-03T21:22:07.782436+00:00",
+      "finished_at": "2026-12-03T22:12:46.323954+00:00",
       "groups": [
         {
           "ai_examples": [],
@@ -1242,7 +1242,7 @@ export const recorded = {
       "left_by_ai": 6,
       "model": "claude-sonnet-5-5",
       "rules_undone": false,
-      "started_at": "2026-12-03T21:22:07.691236+00:00",
+      "started_at": "2026-12-03T22:12:46.195695+00:00",
       "status": "done",
       "still_waiting": {
         "need_decision": 2,
@@ -1437,4 +1437,25 @@ export const recorded = {
   phone_app: {
     "android": null
   } satisfies PhoneApp,
+  login_reply: {
+    "ok": true,
+    "token": "redacted"
+  } satisfies LoginReply,
+  create_project_reply: {
+    "id": 1
+  } satisfies Created,
+  upload_reply: {
+    "id": 3
+  } satisfies Created,
+  export_reply: {
+    "id": 1
+  } satisfies Created,
+  decision_reply: {
+    "group_id": "16828741-26f3-40c0-9b9d-c4d86d339a40",
+    "message": "1 contact will be left out.",
+    "records": 1
+  } satisfies DecisionReply,
+  undo_reply: {
+    "ok": true
+  } satisfies OkReply,
 };

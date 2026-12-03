@@ -1,0 +1,17 @@
+# Lint rules for the backend. Run: ruff check .   (CI runs the same)
+line-length = 120
+target-version = "py313"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "BLE", "ASYNC", "DTZ", "S", "PERF", "FURB"]
+ignore = [
+  "B008",     # FastAPI's Depends(...) in default arguments is the intended pattern
+  "RUF001", "RUF002", "RUF003",  # en dashes and curly quotes are deliberate in user-facing UK English text
+  "S311",     # random is only used for sample/test data, never for security
+  "S324",     # sha1 is used for short stable fingerprints, not for security
+  "S603", "S607",  # subprocess calls with fixed arguments in test helpers
+  "PERF203",  # try/except inside per-row loops is deliberate: one bad row must not stop a file
+]
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108", "DTZ001", "DTZ005", "E501"]

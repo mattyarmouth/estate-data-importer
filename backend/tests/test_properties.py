@@ -4,11 +4,12 @@ import re
 import unicodedata
 
 import phonenumbers
-from hypothesis import given, settings, strategies as st
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
+from engine import config
 from engine.entities import contacts
 from engine.issues import ISSUE_TYPES
-from engine import config
 from engine.readers import Row
 from engine.rules import dates, emails, names, phones, postcodes, text
 
@@ -53,8 +54,8 @@ def test_name_parser_never_crashes_and_never_invents(raw):
 @settings(max_examples=1000, deadline=None)
 @given(st.text(alphabet="0123456789 +()-/.Eext", max_size=30))
 def test_phone_parser_only_outputs_valid_numbers(raw):
-    nums, _, probs = phones.parse_phone_cell(raw, False)
-    for e164, national, ptype in nums:
+    nums, _, _probs = phones.parse_phone_cell(raw, False)
+    for e164, _national, ptype in nums:
         assert phonenumbers.is_valid_number(phonenumbers.parse(e164))
         assert ptype in {"mobile", "landline", "other"}
 
@@ -62,7 +63,7 @@ def test_phone_parser_only_outputs_valid_numbers(raw):
 @settings(max_examples=1000, deadline=None)
 @given(st.text(max_size=40))
 def test_email_parser(raw):
-    valid, _, bad, typos = emails.parse_email_cell(raw)
+    valid, _, _bad, _typos = emails.parse_email_cell(raw)
     for e in valid:
         assert emails.EMAIL_RE.match(e)
 
@@ -110,6 +111,6 @@ def test_contact_builder_never_crashes(values):
     b = contacts.ContactBuilder(mapping, {"date_order": {"Created": "dmy"}})
     rec = b.build(Row(1, 2, values, []))
     assert rec["status"] in ("clean", "review")
-    row, problems, _ = contacts.render(rec, config.template(), "B")
+    row, _problems, _ = contacts.render(rec, config.template(), "B")
     assert set(row) == {c["name"] for c in config.template()["columns"]}
     contacts.apply_decisions(rec, {})

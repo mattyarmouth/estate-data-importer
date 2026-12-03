@@ -10,12 +10,11 @@ from sqlalchemy.orm import Session as DBSession
 from engine import config, messages
 from engine.entities import contacts
 from engine.issues import BLOCKER, ISSUE_TYPES, default_option, severity
-from engine.runner import iter_records
 from engine.rules import text
+from engine.runner import iter_records
 
 from . import settings
 from .models import Decision, File, Issue, Recipe, Run
-
 
 
 def upload_dir(file_id: int) -> Path:
@@ -31,11 +30,9 @@ def export_root(run_id: int) -> Path:
 
 
 def db_recipes(db: DBSession) -> list[dict]:
-    out = []
-    for r in db.scalars(select(Recipe).order_by(Recipe.id.desc())):
-        out.append({"recipe": r.name, "match_headers": r.match_headers, "mapping": r.mapping,
-                    "version": r.version, "source": f"saved:{r.id}"})
-    return out
+    return [{"recipe": r.name, "match_headers": r.match_headers, "mapping": r.mapping,
+             "version": r.version, "source": f"saved:{r.id}"}
+            for r in db.scalars(select(Recipe).order_by(Recipe.id.desc()))]
 
 
 def active_decisions(db: DBSession, project_id: int) -> dict:
@@ -109,8 +106,8 @@ def item_advice(code: str, raw: str, data: dict | None, ctx: dict | None) -> tup
 
 def group_recommendation(db: DBSession, run_id: int, code: str, decisions: dict, limit: int = 1000) -> dict | None:
     """Summarise the recommendations for the undecided values in one problem group."""
-    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == run_id, Issue.code == code)
-                      .group_by(Issue.fp).limit(limit)).all()
+    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id))
+                      .where(Issue.run_id == run_id, Issue.code == code).group_by(Issue.fp).limit(limit)).all()
     ids = [i for fp, n, i in rows if (code, fp) not in decisions]
     if not ids:
         return None
@@ -154,12 +151,13 @@ def review_groups(db: DBSession, run: Run, project_id: int) -> dict:
             g["undecided_records"] += n
             if len(g["examples"]) < 5:
                 g["examples"].append({"value": raw, "reference": lid, "count": n})
-    blockers, warnings = [], []
+    blockers: list[dict] = []
+    warnings: list[dict] = []
     for code, g in groups.items():
         if not g["examples"]:
             ex = db.execute(select(Issue.raw, Issue.legacy_id).where(Issue.run_id == run.id, Issue.code == code)
                             .limit(5)).all()
-            g["examples"] = [{"value": r, "reference": l, "count": 1} for r, l in ex]
+            g["examples"] = [{"value": r, "reference": ref, "count": 1} for r, ref in ex]
         out = {
             "code": code, "title": messages.issue_title(code, g["records"]),
             "description": messages.issue_description(code),
@@ -222,7 +220,8 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
                  only_undecided: bool = False, status: str = "all", q: str = "") -> dict:
     """Distinct values for one problem, each with the contact's details, our advice and the current decision."""
     decisions = active_decisions(db, project_id)
-    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == run_id, Issue.code == code)
+    rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id))
+                      .where(Issue.run_id == run_id, Issue.code == code)
                       .group_by(Issue.fp).order_by(func.min(Issue.row))).all()
     if only_undecided:
         status = "undecided"
@@ -239,7 +238,8 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
         rows = [r for r in rows if r[0] in hits]
     total = len(rows)
     page_rows = rows[(page - 1) * page_size:(page - 1) * page_size + page_size]
-    by_id = {i.id: i for i in db.scalars(select(Issue).where(Issue.id.in_([r[2] for r in page_rows])))} if page_rows else {}
+    ids = [r[2] for r in page_rows]
+    by_id = {i.id: i for i in db.scalars(select(Issue).where(Issue.id.in_(ids)))} if ids else {}
     items = []
     for fp, n, iid in page_rows:
         iss = by_id[iid]
@@ -295,6 +295,7 @@ def find_records(run_id: int, query: str, limit: int = 20) -> list[dict]:
         return []
     con = duckdb.connect()
     try:
+        # only the integer limit is formatted into the SQL; every searched value is a bound parameter
         sql = f"""
           SELECT "row", legacy_id, name_raw, addressee, status
           FROM read_json(?, format='newline_delimited',
@@ -303,7 +304,7 @@ def find_records(run_id: int, query: str, limit: int = 20) -> list[dict]:
           WHERE legacy_id ILIKE ? ESCAPE '\\' OR name_raw ILIKE ? ESCAPE '\\' OR addressee ILIKE ? ESCAPE '\\'
              OR list_contains(list_transform(emails, lambda x: lower(x)), lower(?))
              OR address.postcode ILIKE ? ESCAPE '\\'
-          ORDER BY "row" LIMIT {int(limit)}"""
+          ORDER BY "row" LIMIT {int(limit)}"""  # noqa: S608
         literal = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # % and _ mean themselves
         like = f"%{literal}%"
         rows = con.execute(sql, [pattern, like, like, like, query.strip(), literal.strip()]).fetchall()
@@ -333,14 +334,14 @@ def record_detail(db: DBSession, run: Run, file: File, row: int) -> dict | None:
     decisions = active_decisions(db, file.project_id)
     rec2, excl = contacts.apply_decisions(rec, decisions, config.settings()["phones"]["allow_test_ranges"])
     tpl = config.template(meta["template"])
-    final, problems, render_changes = contacts.render(rec2, tpl, "—")
+    final, _problems, render_changes = contacts.render(rec2, tpl, "—")
     if excl:
         kind, code = excl.split(":", 1)
         outcome = messages.NOT_IMPORTED_TEXT[kind].format(title=messages.short_title(code))
         status = "excluded" if kind == "excluded" else "waiting"
     else:
         outcome, status = "Will be imported", "imported"
-    changes = []
+    changes: list[dict] = []
     for c in rec2["changes"] + [{"rule": r, "field": "", "from": None, "to": None} for r in render_changes]:
         label = messages.change_label(c["rule"])
         if label not in [x["text"] for x in changes]:

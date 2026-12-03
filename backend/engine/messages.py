@@ -111,7 +111,8 @@ EDIT_VALUE_LABEL: dict[str, str] = {
 # What happens if nobody makes a decision
 CONSEQUENCE: dict[str, str] = {
     "blocker": "If you do nothing: these contacts won't be imported. They'll be listed in the 'not imported' file.",
-    "NAME_INITIAL_UNASSIGNED": "If you do nothing: imported as two people with the surname only; the initial stays on the addressee line.",
+    "NAME_INITIAL_UNASSIGNED": ("If you do nothing: imported as two people with the surname only; "
+                                "the initial stays on the addressee line."),
     "PHONE_DAMAGED": "If you do nothing: imported without this phone number. What was there is kept in the notes.",
     "PHONE_UNRECOGNISED": "If you do nothing: imported without this phone number. What was there is kept in the notes.",
     "EMAIL_INVALID": "If you do nothing: imported without an email. What was there is kept in the notes.",
@@ -162,27 +163,39 @@ NOT_IMPORTED_TEXT: dict[str, str] = {
 }
 
 
+_SINGULAR = [  # plural wording -> wording for exactly one, applied in this order
+    ("{n} contacts have", "1 contact has"),
+    ("{n} names have", "1 name has"),
+    ("{n} names are", "1 name is"),
+    ("{n} names don't look like real names", "1 name doesn't look like a real name"),
+    ("{n} contacts are", "1 contact is"),
+    ("{n} contacts list", "1 contact lists"),
+    ("{n} names might be companies", "1 name might be a company"),
+    ("{n} values are", "1 value is"),
+    ("{n} couples have", "1 couple has"),
+    ("{n} phone numbers were", "1 phone number was"),
+    ("{n} phone numbers aren't valid UK numbers", "1 phone number isn't a valid UK number"),
+    ("{n} email addresses aren't valid", "1 email address isn't valid"),
+    ("{n} email addresses might", "1 email address might"),
+    ("{n} postcodes aren't valid UK postcodes", "1 postcode isn't a valid UK postcode"),
+    ("{n} dates are placeholders", "1 date is a placeholder"),
+    ("{n} dates couldn't", "1 date couldn't"),
+    ("{n} dates have", "1 date has"),
+    ("{n} dates don't fit", "1 date doesn't fit"),
+    ("{n} contact types weren't", "1 contact type wasn't"),
+    ("{n} contacts might be duplicates", "1 contact might be a duplicate"),
+    ("{n} contacts share", "1 contact shares"),
+    ("{n} rows had", "1 row had"),
+    ("{n} rows couldn't", "1 row couldn't"),
+    ("{n} notes look like they contain", "1 note looks like it contains"),
+]
+
+
 def issue_title(code: str, n: int) -> str:
     title = ISSUE_TEXT.get(code, ("{n} records need checking", ""))[0]
     if n == 1:
-        title = (title.replace("{n} contacts have", "1 contact has").replace("{n} names have", "1 name has")
-                 .replace("{n} names are", "1 name is").replace("{n} names don't look like real names", "1 name doesn't look like a real name")
-                 .replace("{n} contacts are", "1 contact is").replace("{n} contacts list", "1 contact lists")
-                 .replace("{n} names might be companies", "1 name might be a company")
-                 .replace("{n} values are", "1 value is").replace("{n} couples have", "1 couple has")
-                 .replace("{n} phone numbers were", "1 phone number was")
-                 .replace("{n} phone numbers aren't valid UK numbers", "1 phone number isn't a valid UK number")
-                 .replace("{n} email addresses aren't valid", "1 email address isn't valid")
-                 .replace("{n} email addresses might", "1 email address might")
-                 .replace("{n} postcodes aren't valid UK postcodes", "1 postcode isn't a valid UK postcode")
-                 .replace("{n} dates are placeholders", "1 date is a placeholder")
-                 .replace("{n} dates couldn't", "1 date couldn't").replace("{n} dates have", "1 date has")
-                 .replace("{n} dates don't fit", "1 date doesn't fit")
-                 .replace("{n} contact types weren't", "1 contact type wasn't")
-                 .replace("{n} contacts might be duplicates", "1 contact might be a duplicate")
-                 .replace("{n} contacts share", "1 contact shares").replace("{n} rows had", "1 row had")
-                 .replace("{n} rows couldn't", "1 row couldn't")
-                 .replace("{n} notes look like they contain", "1 note looks like it contains"))
+        for plural, single in _SINGULAR:
+            title = title.replace(plural, single)
     return title.replace("{n}", f"{n:,}")
 
 

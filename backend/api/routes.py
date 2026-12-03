@@ -5,8 +5,10 @@ import hashlib
 import os
 import uuid
 from pathlib import Path
+from typing import Any
 
-from fastapi import APIRouter, Depends, File as UploadField, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile
+from fastapi import File as UploadField
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
@@ -14,8 +16,8 @@ from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
 from engine.entities import contacts
-from engine.issues import ISSUE_TYPES, default_option
-from engine.profile import TARGETS, apply_answers, file_questions, validate_mapping
+from engine.issues import ISSUE_TYPES
+from engine.profile import TARGETS, file_questions, validate_mapping
 from engine.rules import names
 
 from . import auth, jobs, services, settings
@@ -99,8 +101,10 @@ def _file_out(db, f: File) -> dict:
             "recipe_name": f.recipe_name, "project_id": f.project_id,
             "run": {"id": run.id, "status": run.status, "progress_done": run.progress_done,
                     "progress_total": run.progress_total, "error": run.error, "waiting": waiting,
-                    "summary": ({"total": run.summary.get("total_rows", 0), "clean": run.summary.get("clean_rows", 0),
-                                 "review": run.summary.get("review_rows", 0)} if run.summary else None)} if run else None,
+                    "summary": ({"total": run.summary.get("total_rows", 0),
+                                 "clean": run.summary.get("clean_rows", 0),
+                                 "review": run.summary.get("review_rows", 0)} if run.summary else None)}
+            if run else None,
             "export": {"id": exp.id, "status": exp.status, "error": exp.error} if exp else None}
 
 
@@ -168,7 +172,8 @@ class ProjectPatch(BaseModel):
 
 
 @router.patch("/projects/{pid}")
-def patch_project(pid: int, body: ProjectPatch, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+def patch_project(pid: int, body: ProjectPatch, db: DBSession = Depends(get_db),
+                  user: User = Depends(auth.current_user)):
     p = _project(db, pid)
     if not body.completed and p.files_deleted_at:
         raise HTTPException(409, "This project's files have already been deleted, so it can't be reopened. "
@@ -207,8 +212,9 @@ def upload_file(pid: int, file: UploadFile = UploadField(...),
                 out.close()
                 dest.unlink(missing_ok=True)
                 db.rollback()
-                raise HTTPException(413, f"This file is over {settings.MAX_UPLOAD_BYTES // 1024 ** 2} MB, which is more than the importer "
-                                         "accepts. Ask the customer to export it in parts (for example, by year).")
+                limit_mb = settings.MAX_UPLOAD_BYTES // 1024 ** 2
+                raise HTTPException(413, f"This file is over {limit_mb} MB, which is more than the importer accepts. "
+                                         "Ask the customer to export it in parts (for example, by year).")
             h.update(chunk)
             out.write(chunk)
     os.chmod(dest, 0o440)  # originals are read-only
@@ -238,7 +244,7 @@ def get_mapping(fid: int, db: DBSession = Depends(get_db), user: User = Depends(
         raise HTTPException(409, "We're still checking this file.")
     prof = f.profile
     return {"columns": [{"name": c["name"], "samples": c["samples"], "filled": c["filled"]} for c in prof["columns"]],
-            "targets": [{"id": t, "label": l, "multi": m} for t, l, m in TARGETS],
+            "targets": [{"id": t, "label": label, "multi": m} for t, label, m in TARGETS],
             "mapping": f.mapping or prof["suggested_mapping"], "recipe": prof.get("recipe"),
             "preview": {"headers": prof["headers"], "rows": prof["preview"]}, "warnings": prof["warnings"],
             "rows": prof["row_count"]}
@@ -335,7 +341,7 @@ def get_run(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth
 def get_issues(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
     f = db.get(File, r.file_id)
-    if r.status not in ("review",):
+    if r.status != "review":
         raise HTTPException(409, "This file is still being processed.")
     return services.review_groups(db, r, f.project_id)
 
@@ -470,8 +476,8 @@ def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession 
     codes = [body.code] if body.code else list(db.scalars(select(Issue.code).where(Issue.run_id == rid).distinct()))
     results = []
     for code in codes:
-        rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id)).where(Issue.run_id == rid, Issue.code == code)
-                          .group_by(Issue.fp)).all()
+        rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id))
+                          .where(Issue.run_id == rid, Issue.code == code).group_by(Issue.fp)).all()
         counts = {fp: n for fp, n, _ in rows}
         wanted = set(body.fingerprints or [])
         ids = [i for fp, _, i in rows if (code, fp) not in existing and (not wanted or fp in wanted)]
@@ -492,8 +498,9 @@ def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession 
         raise HTTPException(422, "There are no recommendations left to apply here.")
     threshold = config.settings()["decisions"]["bulk_confirm_threshold"]
     if total > threshold and not body.confirm:
-        raise HTTPException(409, {"needs_confirmation": True, "records": total,
-                                  "message": f"This will apply our recommendation to {total:,} contacts. Are you sure?"})
+        raise HTTPException(409, {
+            "needs_confirmation": True, "records": total,
+            "message": f"This will apply our recommendation to {total:,} contacts. Are you sure?"})
     group = str(uuid.uuid4())
     for code, choices, counts in results:
         for fp, action, value in choices:
@@ -581,9 +588,9 @@ def start_export(rid: int, db: DBSession = Depends(get_db), user: User = Depends
 
 @router.get("/runs/{rid}/results")
 def results(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
-    r = _run(db, rid)
+    _run(db, rid)  # 404 if there's no such run
     exp = _latest_export(db, rid)
-    out = {"export": None}
+    out: dict[str, Any] = {"export": None}
     if exp:
         m = exp.manifest or {}
         out["export"] = {
@@ -624,13 +631,12 @@ def explain_search(pid: int, q: str, db: DBSession = Depends(get_db), user: User
     q = q.strip()
     if len(q) < 2:
         return []
-    out = []
+    out: list[dict] = []
     for f in db.scalars(select(File).where(File.project_id == pid)):
         run = _latest_run(db, f.id)
         if not run or run.status != "review":
             continue
-        for hit in services.find_records(run.id, q):
-            out.append({**hit, "run_id": run.id, "file": f.original_name})
+        out.extend({**hit, "run_id": run.id, "file": f.original_name} for hit in services.find_records(run.id, q))
     return out[:50]
 
 

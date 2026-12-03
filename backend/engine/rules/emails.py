@@ -32,7 +32,7 @@ def parse_email_cell(raw: str) -> tuple:
     s = (raw or "").strip()
     if s.casefold() in NULLS:
         return (), (), (), ()
-    parts = []
+    parts: list[str] = []
     for chunk in re.split(r"[;,]", s):
         chunk = chunk.strip()
         if not chunk:

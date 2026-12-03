@@ -7,9 +7,10 @@ from __future__ import annotations
 import re
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from . import config
-from .readers import FileFormat, detect_format, iter_rows
+from .readers import detect_format, iter_rows
 from .rules import dates, emails, names, phones, postcodes
 
 TARGETS = [
@@ -92,7 +93,7 @@ def suggest_mapping(headers: list[str], column_values: dict[str, list[str]]) -> 
         if h in mapping:
             continue
         kind = _guess_kind(column_values.get(h, []))
-        t = kind_to_target.get(kind)
+        t = kind_to_target.get(kind) if kind else None
         if t and (t in MULTI_TARGETS or t not in used):
             mapping[h] = t
             used.add(t)
@@ -119,13 +120,13 @@ def profile_file(path: str | Path, progress=None, recipes: list[dict] | None = N
     samples: dict[str, list[str]] = {h: [] for h in headers}
     sample_set: dict[str, set] = {h: set() for h in headers}
     first_values: dict[str, list[str]] = {h: [] for h in headers}
-    non_empty = Counter()
+    non_empty: Counter[str] = Counter()
     date_ev: dict[str, Counter] = {h: Counter() for h in headers}
     date_examples: dict[str, dict] = {h: {} for h in headers}
     name_ev: dict[str, Counter] = {h: Counter() for h in headers}
     name_examples: dict[str, dict] = {h: {} for h in headers}
     word_kind: dict[str, Counter] = {h: Counter() for h in headers}
-    preview = []
+    preview: list[list[str]] = []
     extra_rows = 0
     count = 0
     for row in rows:
@@ -165,14 +166,12 @@ def profile_file(path: str | Path, progress=None, recipes: list[dict] | None = N
 
     recipe = match_recipe(headers, (recipes or []) + config.file_recipes())
     suggested = suggest_mapping(headers, first_values)
-    columns = []
-    for h in headers:
-        columns.append({
-            "name": h, "samples": samples[h], "filled": non_empty[h], "kind": _guess_kind(first_values[h]),
-            "date_evidence": dict(date_ev[h]), "date_examples": date_examples[h],
-            "name_evidence": dict(name_ev[h]), "name_examples": name_examples[h],
-            "word_kind": dict(word_kind[h]),
-        })
+    columns = [{
+        "name": h, "samples": samples[h], "filled": non_empty[h], "kind": _guess_kind(first_values[h]),
+        "date_evidence": dict(date_ev[h]), "date_examples": date_examples[h],
+        "name_evidence": dict(name_ev[h]), "name_examples": name_examples[h],
+        "word_kind": dict(word_kind[h]),
+    } for h in headers]
     warnings = list(fmt.warnings)
     if stats.get("blank_rows"):
         warnings.append(f"{stats['blank_rows']:,} blank rows were skipped.")
@@ -207,8 +206,7 @@ def validate_mapping(mapping: dict[str, str], headers: list[str]) -> list[str]:
     used = Counter(t for t in mapping.values() if t not in MULTI_TARGETS)
     dup = [t for t, n in used.items() if n > 1]
     labels = {t[0]: t[1] for t in TARGETS}
-    for t in dup:
-        problems.append(f"More than one column is matched to '{labels[t]}'. Choose one.")
+    problems.extend(f"More than one column is matched to '{labels[t]}'. Choose one." for t in dup)
     targets = set(mapping.values())
     if "full_name" in targets and ({"first_name", "last_name"} & targets):
         problems.append("Choose either 'Full name' or separate first name / surname columns, not both.")
@@ -222,7 +220,10 @@ def file_questions(profile: dict, mapping: dict[str, str]) -> dict:
     Anything provable is decided automatically and explained; anything else becomes a question."""
     cfg = config.settings()["names"]
     cols = {c["name"]: c for c in profile["columns"]}
-    auto, questions, defaults = [], [], {"date_order": {}, "name_order": "first_first", "swap_name_columns": False}
+    auto: list[str] = []
+    questions: list[dict[str, Any]] = []
+    date_order: dict[str, str] = {}
+    defaults: dict[str, Any] = {"date_order": date_order, "name_order": "first_first", "swap_name_columns": False}
 
     for col, target in mapping.items():
         if target != "created_date":
@@ -232,14 +233,14 @@ def file_questions(profile: dict, mapping: dict[str, str]) -> dict:
         dmy, mdy, amb = ev.get("dmy", 0), ev.get("mdy", 0), ev.get("ambiguous", 0)
         qid = f"date_order:{col}"
         if dmy and not mdy:
-            defaults["date_order"][col] = "dmy"
+            date_order[col] = "dmy"
             auto.append(f"Dates in '{col}' are written day first – we can tell because '{ex.get('dmy')}' appears.")
         elif mdy and not dmy:
-            defaults["date_order"][col] = "mdy"
+            date_order[col] = "mdy"
             auto.append(f"Dates in '{col}' are written month first (American style) – we can tell because "
                         f"'{ex.get('mdy')}' appears.")
         elif dmy and mdy:
-            defaults["date_order"][col] = "dmy"
+            date_order[col] = "dmy"
             questions.append({
                 "id": qid, "text": f"Dates in '{col}' are mixed. Some are day first (e.g. '{ex.get('dmy')}') and "
                                   f"some are month first (e.g. '{ex.get('mdy')}'). Which is right for most of them?",
@@ -248,7 +249,7 @@ def file_questions(profile: dict, mapping: dict[str, str]) -> dict:
                 "default": "dmy",
                 "note": "Dates that don't fit your answer will be left blank and kept in the notes."})
         elif amb:
-            defaults["date_order"][col] = "dmy"
+            date_order[col] = "dmy"
             questions.append({
                 "id": qid, "text": f"We can't tell how dates in '{col}' are written – for example "
                                   f"'{ex.get('ambiguous')}' could be either. Are they day first?",

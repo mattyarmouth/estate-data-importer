@@ -9,9 +9,9 @@ import csv
 import datetime as dt
 import hashlib
 import io
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Iterator
 
 csv.field_size_limit(50_000_000)
 
@@ -80,7 +80,7 @@ def _detect_delimiter(sample: str) -> str:
     lines = sample.splitlines()[:50]
     if not lines:
         return ","
-    best, best_score = ",", (-1, -1)
+    best, best_score = ",", (-1, -1.0, -1)
     for d in DELIMITERS:
         try:
             counts = [len(r) for r in csv.reader(io.StringIO("\n".join(lines)), delimiter=d)]
@@ -110,7 +110,8 @@ def detect_format(path: str | Path) -> FileFormat:
     if suffix in {".xls", ".mdb", ".accdb", ".zip", ".pdf", ".docx"}:
         raise FileProblem("This file type isn't supported yet. Please ask the customer for a CSV or .xlsx export.")
     if b"\x00" in magic:
-        raise FileProblem("This doesn't look like a text or spreadsheet file. Please ask the customer to re-export it as CSV.")
+        raise FileProblem("This doesn't look like a text or spreadsheet file. "
+                          "Please ask the customer to re-export it as CSV.")
     enc = _detect_encoding(path)
     with open(path, encoding=enc, newline="") as f:
         sample = f.read(65536)
@@ -125,8 +126,9 @@ def _detect_xlsx(path: Path) -> FileFormat:
     import openpyxl
     try:
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    except Exception:
-        raise FileProblem("This Excel file is damaged or password-protected. Please ask the customer to re-export it.")
+    except Exception:  # noqa: BLE001 - openpyxl raises many different errors for damaged or locked files
+        raise FileProblem("This Excel file is damaged or password-protected. "
+                          "Please ask the customer to re-export it.") from None
     try:
         visible = [ws for ws in wb.worksheets if ws.sheet_state == "visible"]
         hidden = [ws.title for ws in wb.worksheets if ws.sheet_state != "visible"]
@@ -181,7 +183,8 @@ def iter_rows(path: str | Path, fmt: FileFormat, *, max_field_chars: int = 1_000
 
 
 def _make_headers(raw_headers: list[str]) -> list[str]:
-    headers, seen = [], {}
+    headers: list[str] = []
+    seen: dict[str, int] = {}
     for i, h in enumerate(raw_headers):
         h = " ".join(str(h or "").split()) or f"Column {i + 1}"
         if h in seen:
@@ -194,7 +197,8 @@ def _make_headers(raw_headers: list[str]) -> list[str]:
 
 
 def _iter_csv(path: Path, fmt: FileFormat, max_field_chars: int, max_record_lines: int, stats: dict):
-    f = open(path, encoding=fmt.encoding, newline="", errors="strict")
+    # Not a `with` block: the file must stay open while the caller works through the rows; gen() closes it.
+    f = open(path, encoding=fmt.encoding, newline="", errors="strict")  # noqa: SIM115
     reader = csv.reader(f, delimiter=fmt.delimiter, strict=False)
     prev_line = 0
     raw_headers = None
@@ -209,7 +213,11 @@ def _iter_csv(path: Path, fmt: FileFormat, max_field_chars: int, max_record_line
                 break
     except csv.Error as e:
         f.close()
-        raise FileProblem(f"We couldn't read the first line of this file ({e}).", 1)
+        raise FileProblem(f"We couldn't read the first line of this file ({e}).", 1) from None
+    except UnicodeDecodeError:
+        f.close()
+        raise FileProblem("This file uses an unexpected character encoding. "
+                          "Please ask the customer to export it as UTF-8 CSV.", 1) from None
     if raw_headers is None:
         f.close()
         raise FileProblem("This file has no data in it.")
@@ -244,7 +252,7 @@ def _iter_csv(path: Path, fmt: FileFormat, max_field_chars: int, max_record_line
                 yield Row(index, start, values, extra)
         except UnicodeDecodeError:
             raise FileProblem("Part of this file uses an unexpected character encoding. "
-                              "Please ask the customer to export it as UTF-8 CSV.", prev_line)
+                              "Please ask the customer to export it as UTF-8 CSV.", prev_line) from None
         finally:
             f.close()
 

@@ -93,13 +93,13 @@ class ContactBuilder:
             nr = names.parse_full_name(raw_name, self.name_order)
             name_field, name_raw = "full_name", raw_name
         elif {"first_name", "last_name", "title"} & self.by_target.keys():
-            t, f, l = self._get(v, "title"), self._get(v, "first_name"), self._get(v, "last_name")
-            if not (f or l) and company:
+            t, f, last = self._get(v, "title"), self._get(v, "first_name"), self._get(v, "last_name")
+            if not (f or last) and company:
                 nr = names.parse_full_name(company, "first_first")
                 name_raw = company
             else:
-                nr = names.parse_name_columns(t, f, l, self.swap, self.name_order)
-                name_raw = " ".join(x for x in [t, f, l] if x)
+                nr = names.parse_name_columns(t, f, last, self.swap, self.name_order)
+                name_raw = " ".join(x for x in [t, f, last] if x)
             name_field = "name"
         else:
             nr = names.parse_full_name(company, "first_first")
@@ -162,10 +162,7 @@ class ContactBuilder:
                     addr[key] = rest or None
                     _changes(rec, [postcodes.RULE_MOVED], key, val, found)
                     break
-            if pc_raw and not addr["postcode"]:
-                rec["issues"].append(make_issue("POSTCODE_INVALID", "postcode", pc_raw))
-                _note(rec, f"Unrecognised postcode from old system: {pc_raw}")
-            elif pc_raw and addr["postcode"]:
+            if (pc_raw and not addr["postcode"]) or (pc_raw and addr["postcode"]):
                 rec["issues"].append(make_issue("POSTCODE_INVALID", "postcode", pc_raw))
                 _note(rec, f"Unrecognised postcode from old system: {pc_raw}")
 
@@ -286,7 +283,7 @@ def apply_decisions(rec: dict, decisions: dict, allow_test_phones: bool = False)
                 _replace_name(rec, nr, issue)
         elif action == "edit":
             nr = names.parse_full_name(d.get("value") or "", "first_first")
-            if nr["issues"] and any(c not in ("NAME_INITIAL_UNASSIGNED",) for c, _ in nr["issues"]):
+            if nr["issues"] and any(c != "NAME_INITIAL_UNASSIGNED" for c, _ in nr["issues"]):
                 resolved = False
             else:
                 _replace_name(rec, nr, issue)
@@ -343,7 +340,7 @@ def _drop_note(rec, issue):
     if not prefix or not rec.get("notes"):
         return
     line = prefix + issue["raw"]
-    kept = [l for l in rec["notes"].split("\n") if l != line]
+    kept = [n for n in rec["notes"].split("\n") if n != line]
     rec["notes"] = "\n".join(kept) or None
 
 
@@ -410,7 +407,8 @@ def apply_field_value(rec, issue, value, allow_test_phones=False) -> bool:
 def _replace_name(rec, nr, issue):
     rec["contact_type"] = nr["contact_type"]
     rec["people"] = [dict(p) for p in nr["people"]]
-    rec["organisation_name"] = nr["organisation_name"] or (rec["organisation_name"] if nr["contact_type"] != "organisation" else None)
+    rec["organisation_name"] = nr["organisation_name"] or (
+        rec["organisation_name"] if nr["contact_type"] != "organisation" else None)
     rec["addressee"] = nr["addressee"]
     rec["salutation"] = nr["salutation"]
 
@@ -443,7 +441,7 @@ def _getter(path: str):
     return lambda rec, ctx: rec.get(key)
 
 
-_COMPILED: dict[int, list] = {}
+_COMPILED: dict[int, dict] = {}
 
 
 def _compiled(tpl: dict) -> dict:
@@ -506,9 +504,8 @@ def render(rec: dict, tpl: dict, batch_id: str) -> tuple[dict, list[dict], list[
             problems.append({"kind": "allowed", "column": name, "value": val})
         if max_length and len(val) > max_length:
             problems.append({"kind": "too_long", "column": name, "value": val})
-    for group in ct["require_any"]:
-        if not any(row.get(c) for c in group):
-            problems.append({"kind": "required", "column": " or ".join(group), "value": ""})
+    problems.extend({"kind": "required", "column": " or ".join(group), "value": ""}
+                    for group in ct["require_any"] if not any(row.get(c) for c in group))
     return row, problems, changes
 
 

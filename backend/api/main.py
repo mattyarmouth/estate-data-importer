@@ -1,6 +1,8 @@
 """FastAPI app: python -m uvicorn api.main:app"""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -10,8 +12,6 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from . import settings
 from .db import init_db
 from .routes import router
-
-from contextlib import asynccontextmanager
 
 
 @asynccontextmanager
@@ -27,9 +27,9 @@ app = FastAPI(title="Estate Data Importer", docs_url=None, redoc_url=None, opena
 @app.middleware("http")
 async def security(request: Request, call_next):
     # CSRF: state-changing API calls must carry a custom header (browsers won't send it cross-site)
-    if request.url.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS"):
-        if request.headers.get(settings.CSRF_HEADER) != settings.CSRF_VALUE:
-            return JSONResponse({"detail": "This request was blocked for security reasons."}, status_code=403)
+    if (request.url.path.startswith("/api/") and request.method not in ("GET", "HEAD", "OPTIONS")
+            and request.headers.get(settings.CSRF_HEADER) != settings.CSRF_VALUE):
+        return JSONResponse({"detail": "This request was blocked for security reasons."}, status_code=403)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"

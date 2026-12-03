@@ -36,7 +36,8 @@ def too_many_attempts(db: DBSession, email: str, ip: str) -> bool:
     """Pause sign-in after too many wrong passwords for one account (from anywhere), or from one address
     (across any accounts). Counted separately so one person's typos never block their colleagues."""
     since = utcnow() - dt.timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
-    failed = select(func.count()).select_from(LoginAttempt).where(LoginAttempt.success.is_(False), LoginAttempt.at >= since)
+    failed = (select(func.count()).select_from(LoginAttempt)
+              .where(LoginAttempt.success.is_(False), LoginAttempt.at >= since))
     by_account = db.scalar(failed.where(LoginAttempt.email == email)) or 0
     if by_account >= settings.LOGIN_MAX_ATTEMPTS:
         return True
@@ -75,7 +76,7 @@ def current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
     if not token:
         raise HTTPException(401, "Please sign in.")
     s = db.scalar(select(Session).where(Session.token_hash == _token_hash(token)))
-    if not s or s.expires_at.replace(tzinfo=s.expires_at.tzinfo or dt.timezone.utc) < utcnow():
+    if not s or s.expires_at.replace(tzinfo=s.expires_at.tzinfo or dt.UTC) < utcnow():
         raise HTTPException(401, "Your session has ended. Please sign in again.")
     user = db.get(User, s.user_id)
     if not user or not user.is_active:

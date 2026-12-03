@@ -10,7 +10,6 @@ import re
 from functools import lru_cache
 
 from ..cache import CACHE_ENTRIES
-
 from ..config import name_lists
 
 RULE_RECASE = "NAME.RECASE@1"
@@ -52,8 +51,8 @@ JUNK_VALUES = {
 }
 JUNK_TOKENS = {"test", "testing", "dummy", "x", "xxx", "asdf", "deleted"}
 EXECUTOR_RE = re.compile(r"\b(exors?|executors?|executrix|executrices|personal representatives?|"
-                         r"estate of|the late)\b", re.I)
-PARTY_SPLIT_RE = re.compile(r"\s*(?:&|\+|\band\b)\s*", re.I)
+                         r"estate of|the late)\b", re.IGNORECASE)
+PARTY_SPLIT_RE = re.compile(r"\s*(?:&|\+|\band\b)\s*", re.IGNORECASE)
 INITIALS_RE = re.compile(r"^(?:[A-Za-z]\.){1,3}$|^[A-Za-z]$")
 LETTER_RE = re.compile(r"[^\W\d_]")
 
@@ -129,7 +128,7 @@ def _person(title=None, first=None, middle=None, initials=None, last=None, suffi
 
 
 class _Party:
-    __slots__ = ("titles", "tokens", "suffixes")
+    __slots__ = ("suffixes", "titles", "tokens")
 
     def __init__(self, titles, tokens, suffixes):
         self.titles, self.tokens, self.suffixes = titles, tokens, suffixes
@@ -145,7 +144,8 @@ class _Party:
 
 def _split_party(text: str) -> _Party:
     tokens = [t for t in text.replace(",", " ").split() if t]
-    titles, suffixes = [], []
+    titles: list[str] = []
+    suffixes: list[str] = []
     while tokens and _is_title(tokens[0]):
         titles.append(tokens.pop(0))
     while len(tokens) > 1 and _is_suffix(tokens[-1]):
@@ -156,7 +156,7 @@ def _split_party(text: str) -> _Party:
 BASIC_TITLES = {"Mr", "Mrs", "Miss", "Ms", "Mx", "Master"}
 
 
-def _titles_ok(p: "_Party") -> bool:
+def _titles_ok(p: _Party) -> bool:
     """'Rev Dr' is fine; 'Mr Mr' or 'Mr Mrs' (a missing '&') is not."""
     ts = [TITLES[_key(t)] for t in p.titles]
     return len(ts) == len(set(ts)) and sum(t in BASIC_TITLES for t in ts) <= 1
@@ -184,7 +184,9 @@ def _given(tokens: list[str], recase: bool) -> tuple[str | None, str | None, str
     """Split given-name tokens into (first, middle, initials)."""
     if not tokens:
         return None, None, None
-    fix = lambda t: _fix(t, recase)
+    def fix(t: str) -> str:
+        return _fix(t, recase)
+
     initials, first, middle = [], None, []
     for t in tokens:
         if first is None and _is_initial(t):
@@ -281,7 +283,7 @@ def parse_full_name(raw: str, order: str = "first_first") -> dict:
         return {**_blocked("NAME_EXECUTORS", "executors"), "addressee": clean_display(s), "changes": changes}
 
     words = {w.strip(".,()").casefold() for w in s.split()}
-    if words & ORG_STRONG or re.search(r"&\s*co\.?$", s, re.I):
+    if words & ORG_STRONG or re.search(r"&\s*co\.?$", s, re.IGNORECASE):
         return {"contact_type": "organisation", "people": [], "organisation_name": s,
                 "addressee": s, "salutation": None, "changes": [], "issues": []}
     if words & ORG_WEAK:
@@ -296,7 +298,7 @@ def parse_full_name(raw: str, order: str = "first_first") -> dict:
         if not _titles_ok(rp):
             return _blocked("NAME_UNPARSED")
         lp_tokens = left.split()
-        if not lp_tokens or not rp.tokens and not rp.titles:
+        if not lp_tokens or (not rp.tokens and not rp.titles):
             return _blocked("NAME_UNPARSED")
         if any(_is_title(t) for t in lp_tokens):
             return _blocked("NAME_UNPARSED")
@@ -362,7 +364,7 @@ def parse_full_name(raw: str, order: str = "first_first") -> dict:
 
     # ---- two people ----
     p1, p2 = parties
-    issues = []
+    issues: list[tuple[str, dict]] = []
     if not p2.tokens:
         if not p1.tokens:
             return _blocked("NAME_TITLES_ONLY")
@@ -444,9 +446,9 @@ def parse_name_columns(title: str, first: str, last: str, swapped: bool, order: 
     # Structure is given by the columns: trust it, but check for a contradiction
     recase = _needs_recase(combined)
     first_tokens, last_tokens = first.split(), last.split()
-    if first_tokens and last_tokens and len(first_tokens) == 1 and len(last_tokens) == 1:
-        if _surname_only(first_tokens[0]) and _forename_only(last_tokens[0]):
-            return _blocked("NAME_ORDER_UNCLEAR", tokens=[first_tokens[0], last_tokens[0]])
+    if (len(first_tokens) == 1 and len(last_tokens) == 1
+            and _surname_only(first_tokens[0]) and _forename_only(last_tokens[0])):
+        return _blocked("NAME_ORDER_UNCLEAR", tokens=[first_tokens[0], last_tokens[0]])
     t = None
     changes = [RULE_RECASE] if recase else []
     if title:

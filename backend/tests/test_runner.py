@@ -4,16 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
+from conftest import SAMPLE_CONTACTS, TORTURE
 
 from engine import config
 from engine.entities import contacts
 from engine.issues import fingerprint
 from engine.profile import apply_answers, file_questions, profile_file
 from engine.readers import FileProblem
-from engine.runner import (ErrorBudgetExceeded, completed_chunks, export_run, iter_records, process_file,
-                           verify_manifest)
-
-from conftest import SAMPLE_CONTACTS, TORTURE
+from engine.runner import ErrorBudgetExceeded, completed_chunks, export_run, iter_records, process_file, verify_manifest
 
 
 def _setup(path):
@@ -279,6 +277,7 @@ def test_too_long_value_review_and_shorten(tmp_path, monkeypatch):
 def _reference_duplicates(records, max_group=5):
     """The original in-memory duplicate algorithm, kept here as the specification for the low-memory version."""
     from collections import Counter
+
     from engine.runner import _dup_name_key
     email_n, phone_n, first, out = Counter(), Counter(), [], []
     for r in records:
@@ -294,13 +293,15 @@ def _reference_duplicates(records, max_group=5):
         for e in ems:
             if 1 < email_n[e] <= max_group:
                 if e in seen_e:
-                    hit = ("email", e, seen_e[e]); break
+                    hit = ("email", e, seen_e[e])
+                    break
                 seen_e[e] = (row, lid)
         if not hit:
             for p in phs:
                 if 1 < phone_n[p] <= max_group:
                     if p in seen_p:
-                        hit = ("phone", p[0], seen_p[p]); break
+                        hit = ("phone", p[0], seen_p[p])
+                        break
                     seen_p[p] = (row, lid)
         if hit:
             out.append((row, "DUPLICATE_POSSIBLE", hit[0], hit[1], hit[2][0], hit[2][1]))
@@ -315,6 +316,7 @@ def _reference_duplicates(records, max_group=5):
 def test_low_memory_duplicate_check_matches_the_original_algorithm(tmp_path):
     import json
     import random
+
     from engine.runner import _chunk_path, _duplicates_pass, load_duplicate_issues
     rnd = random.Random(3)
     surnames = ["Smith", "Jones", "Taylor", "Brown", "Patel", None]
@@ -341,3 +343,14 @@ def test_low_memory_duplicate_check_matches_the_original_algorithm(tmp_path):
     expected = _reference_duplicates(records)
     assert count == len(expected) > 100
     assert sorted(got, key=str) == sorted(expected, key=str)
+
+
+def test_unexpected_encoding_on_the_first_line_gives_a_friendly_message(tmp_path):
+    import pytest
+
+    from engine.readers import FileFormat, FileProblem, iter_rows
+    p = tmp_path / "latin1.csv"
+    p.write_bytes("Name,Notes\nJos\xe9,Deposit \xa3100\n".encode("latin-1"))
+    with pytest.raises(FileProblem) as e:
+        iter_rows(p, FileFormat(kind="csv", encoding="utf-8"))
+    assert "UTF-8" in e.value.message

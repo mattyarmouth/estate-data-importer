@@ -60,14 +60,13 @@ def parse_date(raw: str, order: str = "dmy", placeholders: tuple = ()) -> tuple:
             d = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
         except ValueError:
             return None, (), "DATE_UNREADABLE"
-    elif SERIAL_RE.match(s):
-        n = int(SERIAL_RE.match(s).group(1))
+    elif serial := SERIAL_RE.match(s):
+        n = int(serial.group(1))
         if not 1 <= n <= 2958465:
             return None, (), "DATE_UNREADABLE"
         d = EXCEL_EPOCH + dt.timedelta(days=n)
         changes.append(RULE_EXCEL)
-    elif NUM_RE.match(s):
-        m = NUM_RE.match(s)
+    elif m := NUM_RE.match(s):
         a, b, y = int(m.group(1)), int(m.group(2)), m.group(3)
         if len(y) == 2:
             return None, (), "DATE_TWO_DIGIT_YEAR"
@@ -78,12 +77,12 @@ def parse_date(raw: str, order: str = "dmy", placeholders: tuple = ()) -> tuple:
             d = dt.date(int(y), month, day)
         except ValueError:
             return None, (), "DATE_UNREADABLE"
-    elif TEXT1_RE.match(s) or TEXT2_RE.match(s):
-        m1 = TEXT1_RE.match(s)
+    elif (m1 := TEXT1_RE.match(s)) or (m2 := TEXT2_RE.match(s)):
         if m1:
             day, mon, year = int(m1.group(1)), _month(m1.group(2)), int(m1.group(3))
         else:
-            m2 = TEXT2_RE.match(s)
+            if m2 is None:  # can't happen: we only get here when TEXT2 matched
+                return None, (), "DATE_UNREADABLE"
             mon, day, year = _month(m2.group(1)), int(m2.group(2)), int(m2.group(3))
         if not mon:
             return None, (), "DATE_UNREADABLE"

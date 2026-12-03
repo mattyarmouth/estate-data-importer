@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from functools import lru_cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 import yaml
@@ -45,7 +45,7 @@ def name_lists() -> tuple[frozenset[str], frozenset[str]]:
     return _load_list("forenames.txt"), _load_list("surnames.txt")
 
 
-@lru_cache(maxsize=None)
+@cache
 def template(name: str = "contacts_import_v1") -> dict:
     with open(CONFIG_DIR / "templates" / f"{name}.yaml", encoding="utf-8") as f:
         return yaml.safe_load(f)

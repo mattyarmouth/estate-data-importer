@@ -7,10 +7,11 @@ import re
 RULE_FORMAT = "POSTCODE.FORMAT@1"
 RULE_MOVED = "POSTCODE.MOVED@1"
 
-_OUTWARD = r"(?:[A-PR-UWYZ][0-9][0-9]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9]?|[A-PR-UWYZ][0-9][A-HJKPSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])"
+_OUTWARD = (r"(?:[A-PR-UWYZ][0-9][0-9]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9]?"
+            r"|[A-PR-UWYZ][0-9][A-HJKPSTUW]|[A-PR-UWYZ][A-HK-Y][0-9][ABEHMNPRVWXY])")
 _INWARD = r"[0-9][ABD-HJLNP-UW-Z]{2}"
-FULL_RE = re.compile(rf"^({_OUTWARD}|GIR)\s*({_INWARD}|0AA)$", re.I)
-FIND_RE = re.compile(rf"(?<![A-Z0-9])({_OUTWARD})\s?({_INWARD})(?![A-Z0-9])", re.I)
+FULL_RE = re.compile(rf"^({_OUTWARD}|GIR)\s*({_INWARD}|0AA)$", re.IGNORECASE)
+FIND_RE = re.compile(rf"(?<![A-Z0-9])({_OUTWARD})\s?({_INWARD})(?![A-Z0-9])", re.IGNORECASE)
 
 
 def normalise_postcode(raw: str) -> str | None:

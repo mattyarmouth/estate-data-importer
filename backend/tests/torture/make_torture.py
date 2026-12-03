@@ -1,6 +1,6 @@
 """Builds the 'torture folder': the worst kinds of real-world files. Run: python make_torture.py"""
-from pathlib import Path
 import datetime as dt
+from pathlib import Path
 
 HERE = Path(__file__).parent
 HEAD = "ContactID,Fullname,Tel1,Email,PCode,Created,Notes\n"

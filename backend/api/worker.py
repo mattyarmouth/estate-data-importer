@@ -15,8 +15,6 @@ import threading
 import time
 import traceback
 
-from sqlalchemy import select
-
 from engine import config
 from engine.profile import file_questions, profile_file
 from engine.readers import FileProblem
@@ -41,7 +39,7 @@ class Heartbeat(threading.Thread):
             try:
                 with SessionLocal() as db:
                     jobs.heartbeat(db, self.job_id)
-            except Exception:  # pragma: no cover
+            except Exception:  # noqa: BLE001 - a missed heartbeat must never stop the job itself
                 log.warning("heartbeat failed for job %s", self.job_id)
 
 
@@ -161,7 +159,7 @@ def run_one(worker_id: str) -> bool:
             job = db.get(Job, job.id)
             job.status, job.finished_at = "done", utcnow()
             db.commit()
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - any failure is recorded on the job and retried, never crashes the worker
             db.rollback()
             log.error("job %s failed: %s", job.id, type(exc).__name__)
             log.debug(traceback.format_exc())
@@ -205,7 +203,7 @@ def run_cleanup():
     try:
         with SessionLocal() as db:
             delete_expired(db)
-    except Exception:  # noqa: BLE001 - clean-up must never take the worker down; it retries next hour
+    except Exception:
         log.exception("clean-up failed; will try again in an hour")
 
 

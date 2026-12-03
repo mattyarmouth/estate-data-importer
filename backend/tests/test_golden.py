@@ -2,11 +2,10 @@
 import csv
 
 import pytest
+from conftest import EDGE_KEY, SAMPLE_CONTACTS
 
 from engine.profile import apply_answers, file_questions, profile_file
 from engine.runner import iter_records, process_file
-
-from conftest import EDGE_KEY, SAMPLE_CONTACTS
 
 
 @pytest.fixture(scope="module")

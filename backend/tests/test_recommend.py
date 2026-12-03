@@ -1,7 +1,7 @@
 import datetime as dt
 
 from engine.entities.contacts import apply_decisions, check_field_value
-from engine.issues import fingerprint, make_issue
+from engine.issues import make_issue
 from engine.recommend import name_from_email, previews, recommend, two_digit_year_suggestion
 
 

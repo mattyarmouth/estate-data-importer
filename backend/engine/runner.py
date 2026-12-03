@@ -22,11 +22,12 @@ import time
 from array import array
 from collections import Counter
 from pathlib import Path
+from typing import Literal
 
 from . import config, messages
 from .entities import contacts
 from .issues import BLOCKER, make_issue
-from .readers import FileFormat, FileProblem, iter_rows, sha256_file
+from .readers import FileFormat, iter_rows, sha256_file
 from .rules import text
 
 DUP_GROUP_MAX = 5  # a phone/email shared by more contacts than this is probably an office number
@@ -108,8 +109,9 @@ def process_file(input_path: str | Path, fmt: dict, mapping: dict, file_decision
     done_chunks = completed_chunks(run_dir)
     skip_rows = done_chunks * chunk_size
     stats: dict = {}
-    headers, rows = iter_rows(input_path, FileFormat.from_dict(fmt), max_field_chars=s["processing"]["max_field_chars"],
-                              max_record_lines=s["processing"]["max_record_lines"], stats=stats)
+    _headers, rows = iter_rows(input_path, FileFormat.from_dict(fmt),
+                               max_field_chars=s["processing"]["max_field_chars"],
+                               max_record_lines=s["processing"]["max_record_lines"], stats=stats)
     budget_ratio = s["processing"]["error_budget_ratio"]
     budget_min = s["processing"]["min_rows_before_budget"]
 
@@ -143,7 +145,7 @@ def process_file(input_path: str | Path, fmt: dict, mapping: dict, file_decision
                                                     column=p["column"]))
             if problems:
                 contacts.finalise(rec)
-        except Exception as exc:  # isolate the row; never kill the job for one bad row
+        except Exception as exc:  # noqa: BLE001 - isolate the row; never kill the job for one bad row
             rec = _engine_error_record(row, exc)
             errors += 1
         processed += 1
@@ -266,7 +268,8 @@ def _duplicates_pass(run_dir: Path) -> int:
     for r in _chunk_records(run_dir):
         for k, v in _dup_keys(r):
             counts[k].append(_key_hash(k, v))
-    repeated = _repeated(counts["e"], DUP_GROUP_MAX) | _repeated(counts["p"], DUP_GROUP_MAX) | _repeated(counts["l"], None)
+    repeated = (_repeated(counts["e"], DUP_GROUP_MAX) | _repeated(counts["p"], DUP_GROUP_MAX)
+                | _repeated(counts["l"], None))
     del counts
 
     seen: dict[tuple[str, str], tuple] = {}
@@ -311,8 +314,8 @@ def _duplicates_pass(run_dir: Path) -> int:
 
 def _summarise(run_dir: Path, meta: dict, stats: dict, seconds: float, dup_count: int) -> dict:
     total = clean = review = 0
-    issue_records = Counter()
-    change_counts = Counter()
+    issue_records: Counter[str] = Counter()
+    change_counts: Counter[str] = Counter()
     for rec in iter_records(run_dir):
         total += 1
         blockers = any(i["severity"] == BLOCKER for i in rec["issues"])
@@ -358,12 +361,12 @@ def export_run(run_dir: str | Path, decisions: dict, out_dir: str | Path, batch_
     not_imported_name = f"not_imported_{batch_id}.csv"
     summary_name = f"summary_{batch_id}.html"
     cols = [c["name"] for c in tpl["columns"]]
-    quoting = csv.QUOTE_ALL if tpl.get("quote_all") else csv.QUOTE_MINIMAL
+    quoting: Literal[0, 1] = csv.QUOTE_ALL if tpl.get("quote_all") else csv.QUOTE_MINIMAL
 
     imported = 0
-    not_imported = Counter()
-    reasons_by_code = Counter()
-    change_counts = Counter()
+    not_imported: Counter[str] = Counter()
+    reasons_by_code: Counter[str] = Counter()
+    change_counts: Counter[str] = Counter()
     formula_guarded = 0
     with open(tmp_dir / import_name, "w", encoding=tpl.get("encoding", "utf-8"), newline="") as fi, \
             open(tmp_dir / not_imported_name, "w", encoding="utf-8", newline="") as fn:
@@ -431,11 +434,11 @@ def export_run(run_dir: str | Path, decisions: dict, out_dir: str | Path, batch_
         files[name] = {"sha256": sha256_file(tmp_dir / name), "rows": rows,
                        "bytes": (tmp_dir / name).stat().st_size}
     manifest = {
-        "batch_id": batch_id, "created_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "batch_id": batch_id, "created_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "template": meta["template"], "rules_version": meta["rules_version"],
         "input_sha256": meta["input_sha256"], "mapping_hash": _hash_obj(meta["mapping"]),
         "decisions_count": len(decisions),
-        "decisions_hash": _hash_obj(sorted([list(k) + [v.get("action"), v.get("value")] for k, v in decisions.items()])),
+        "decisions_hash": _hash_obj(sorted([[*k, v.get("action"), v.get("value")] for k, v in decisions.items()])),
         "counts": counts, "files": files, "changes_by_rule": dict(change_counts),
         "not_imported_by_reason": dict(reasons_by_code),
     }
@@ -461,7 +464,8 @@ def _write_summary_html(path, counts, changes, reasons, summary, customer, file_
         f"<td>{v:,}</td></tr>" for k, v in sorted(reasons.items(), key=lambda x: -x[1]))
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Data import summary</title>
 <style>body{{font-family:system-ui,sans-serif;max-width:800px;margin:2rem auto;color:#1f2937;line-height:1.5}}
-table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border-bottom:1px solid #e5e7eb;padding:.4rem;text-align:left}}
+table{{border-collapse:collapse;width:100%;margin:1rem 0}}
+td,th{{border-bottom:1px solid #e5e7eb;padding:.4rem;text-align:left}}
 .big{{font-size:1.4rem;font-weight:600}}</style></head><body>
 <h1>Data import summary</h1>
 <p>Customer: <strong>{e(customer)}</strong><br>File: {e(file_name)}<br>Import batch: {e(batch_id)}</p>
@@ -473,7 +477,9 @@ table{{border-collapse:collapse;width:100%;margin:1rem 0}}td,th{{border-bottom:1
 <p>The full list is in the file <em>not_imported_{e(batch_id)}.csv</em>.</p>
 <h2>What we tidied up</h2>
 {('<table>' + change_rows + '</table>') if change_rows else '<p>No changes were needed.</p>'}
-<p>Blank rows skipped: {summary.get('blank_rows_skipped', 0):,}. Repeated heading rows skipped: {summary.get('repeated_headers_skipped', 0):,}.</p>
-<p>Nothing was guessed: where we couldn't be sure, a person on our team checked it, or the value was kept in the notes.</p>
+<p>Blank rows skipped: {summary.get('blank_rows_skipped', 0):,}.
+Repeated heading rows skipped: {summary.get('repeated_headers_skipped', 0):,}.</p>
+<p>Nothing was guessed: where we couldn't be sure, a person on our team checked it,
+or the value was kept in the notes.</p>
 </body></html>"""
     _atomic_write_text(path, doc)

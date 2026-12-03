@@ -13,7 +13,7 @@ import re
 
 from .entities.contacts import ROLE_SYNONYMS
 from .rules import dates, emails, names, postcodes
-from .rules.names import _forename_only, _surname_only, _caps_token, recase_token
+from .rules.names import _caps_token, _forename_only, _surname_only, recase_token
 
 ROLE_LABELS = {"tenant": "Tenant", "landlord": "Landlord", "applicant": "Applicant", "buyer": "Buyer",
                "vendor": "Vendor", "guarantor": "Guarantor", "contractor": "Contractor"}
@@ -91,7 +91,7 @@ def two_digit_year_suggestion(raw: str, today: dt.date | None = None) -> str | N
     m = dates.NUM_RE.match((raw or "").strip())
     if not m or len(m.group(3)) != 2:
         return None
-    today = today or dt.date.today()
+    today = today or dt.date.today()  # noqa: DTZ011 - a calendar year for a suggestion; the time zone doesn't matter
     yy = int(m.group(3))
     year = 2000 + yy if 2000 + yy <= today.year else 1900 + yy
     iso, _, prob = dates.parse_date(f"{m.group(1)}/{m.group(2)}/{year}", "dmy", ())
@@ -125,7 +125,7 @@ def recommend(code: str, raw: str, data: dict | None, ctx: dict | None) -> dict 
             return _rec("use_as_first_name", f"'{w}' is usually a first name.")
         return None
     if code in ("NAME_MISSING", "NAME_JUNK", "NAME_TITLES_ONLY"):
-        guess = name_from_email(ctx.get("emails"))
+        guess = name_from_email(ctx.get("emails") or [])
         if guess:
             if code == "NAME_TITLES_ONLY" and raw.strip():
                 titles = " ".join(raw.split())
@@ -153,7 +153,7 @@ def recommend(code: str, raw: str, data: dict | None, ctx: dict | None) -> dict 
                                       "address won't arrive.", value=data["suggestion"])
     if code == "EMAIL_INVALID":
         fixed = re.sub(r"\s+", "", raw).replace(",", ".").rstrip(".")
-        valid = emails.parse_email_cell(fixed)[0] if "@" in fixed else ()
+        valid: tuple[str, ...] = emails.parse_email_cell(fixed)[0] if "@" in fixed else ()
         if len(valid) == 1:
             return _rec("edit_value", f"Looks like '{valid[0]}' with a typing slip (spaces or a comma).",
                         value=valid[0])
@@ -182,10 +182,10 @@ def recommend(code: str, raw: str, data: dict | None, ctx: dict | None) -> dict 
                                           "unlikely for when a contact was added.", value=sug)
         return None
     if code == "DATE_CONFLICTS_WITH_FILE_FORMAT":
-        other = other_order_date(raw)
-        if other:
-            return _rec("use_other_order", f"It only makes sense the other way round: {_pretty_date(other)}.",
-                        value=other)
+        flipped = other_order_date(raw)
+        if flipped:
+            return _rec("use_other_order", f"It only makes sense the other way round: {_pretty_date(flipped)}.",
+                        value=flipped)
         return _rec("ok", "It isn't a real date either way round.")
     if code == "ROLE_UNKNOWN":
         k = raw.strip().casefold()
@@ -196,7 +196,7 @@ def recommend(code: str, raw: str, data: dict | None, ctx: dict | None) -> dict 
         return _rec("ok", f"'{raw}' isn't one of the contact types in the new system. It's kept in the notes; "
                           "choose a type if you know it.")
     if code == "DUPLICATE_POSSIBLE":
-        other = ctx.get("other") or {}
+        other: dict = ctx.get("other") or {}
         same_name = other.get("name") and other.get("name", "").casefold() == (ctx.get("name") or "").casefold()
         if same_name:
             return _rec("exclude", f"Same name and the same contact details as {other.get('reference')}, so this "

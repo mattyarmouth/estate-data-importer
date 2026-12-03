@@ -14,7 +14,7 @@ class Base(DeclarativeBase):
 
 
 def utcnow() -> dt.datetime:
-    return dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.UTC)
 
 
 # Small additive migrations for databases created by an earlier version (safe to run every start).
@@ -24,8 +24,9 @@ MIGRATIONS = [
 
 
 def init_db():
-    from . import models  # noqa: F401
     from sqlalchemy import text
+
+    from . import models  # noqa: F401
     Base.metadata.create_all(engine)
     if engine.dialect.name == "postgresql":
         with engine.begin() as conn:

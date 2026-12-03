@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
 # severity:
 #   blocker  - record waits for a human decision; not imported until decided
@@ -59,11 +60,11 @@ def default_option(code: str) -> str | None:
 
 def fingerprint(code: str, raw: str | None) -> str:
     norm = " ".join((raw or "").split()).casefold()
-    return hashlib.sha1(f"{code}|{norm}".encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(f"{code}|{norm}".encode()).hexdigest()[:16]
 
 
 def make_issue(code: str, field: str, raw: str | None, **data) -> dict:
-    issue = {"code": code, "field": field, "severity": severity(code), "raw": raw or "",
+    issue: dict[str, Any] = {"code": code, "field": field, "severity": severity(code), "raw": raw or "",
              "fp": fingerprint(code, raw)}
     if data:
         issue["data"] = data

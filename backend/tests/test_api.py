@@ -14,18 +14,17 @@ os.environ["COOKIE_SECURE"] = "false"
 os.environ["STATIC_DIR"] = "/nonexistent"
 os.environ["TRUSTED_PROXIES"] = "*"  # as on the server, where only Caddy can reach the app
 
-from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import select, text  # noqa: E402
+from conftest import SAMPLE_CONTACTS, TORTURE
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
 
-from api import services, worker  # noqa: E402
-from api.auth import hash_password  # noqa: E402
-from api.db import Base, SessionLocal, engine  # noqa: E402
-from api.main import app  # noqa: E402
-from api.models import Job, User  # noqa: E402
-from engine import config  # noqa: E402
-from engine.runner import process_file  # noqa: E402
-
-from conftest import SAMPLE_CONTACTS, TORTURE  # noqa: E402
+from api import services, worker
+from api.auth import hash_password
+from api.db import Base, SessionLocal, engine
+from api.main import app
+from api.models import Job, User
+from engine import config
+from engine.runner import process_file
 
 H = {"X-Requested-With": "importer"}
 EMAIL, PW = "onboarding@example.com", "correct horse battery"
@@ -365,7 +364,9 @@ def test_worker_crash_mid_processing_resumes_with_identical_output(client, monke
 
 def test_large_file_progress_updates(client, tmp_path):
     """Regression: progress callbacks during the initial check of files over 20,000 rows."""
-    import subprocess, sys
+    import subprocess
+    import sys
+
     from conftest import REPO
     subprocess.run([sys.executable, str(REPO / "sample-data" / "generate_sample_data.py"), "--contacts", "25000",
                     "--out", str(tmp_path)], check=True, capture_output=True)
@@ -470,7 +471,7 @@ def test_finished_projects_files_are_deleted_after_the_retention_period(client):
 
     with SessionLocal() as db:
         assert pid not in delete_expired(db)                                   # not yet due
-        assert pid in delete_expired(db, now=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=31))
+        assert pid in delete_expired(db, now=dt.datetime.now(dt.UTC) + dt.timedelta(days=31))
     assert not services.upload_dir(fid).exists() and not services.run_dir(rid).exists()
     assert client.get(f"/api/projects/{pid}").json()["files_deleted_at"]
     gone = client.get(url)

@@ -5,11 +5,10 @@ import sys
 import time
 
 import pytest
+from conftest import REPO
 
 from engine.profile import apply_answers, file_questions, profile_file
 from engine.runner import export_run, process_file
-
-from conftest import REPO
 
 pytestmark = pytest.mark.skipif(not os.environ.get("RUN_SLOW"), reason="set RUN_SLOW=1 to run")
 

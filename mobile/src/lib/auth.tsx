@@ -1,0 +1,67 @@
+import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
+import { storage } from "./storage";
+
+type Auth = {
+  ready: boolean; signedIn: boolean; email: string | null; server: string;
+  signIn: (server: string, email: string, password: string) => Promise<void>;
+  signOut: () => Promise<void>;
+};
+const AuthCtx = createContext<Auth | null>(null);
+export const useAuth = () => useContext(AuthCtx)!;
+
+const K_TOKEN = "importer.token", K_SERVER = "importer.server", K_EMAIL = "importer.email";
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  const [ready, setReady] = useState(false);
+  const [email, setEmail] = useState<string | null>(null);
+  const [signedIn, setSignedIn] = useState(false);
+  const [server, setServer] = useState(DEFAULT_SERVER);
+
+  const forget = useCallback(async () => {
+    configure(currentSession().server, null);
+    await storage.set(K_TOKEN, null);
+    setSignedIn(false);
+    qc.clear();
+  }, [qc]);
+
+  useEffect(() => {
+    setUnauthorisedHandler(() => { forget(); });
+    (async () => {
+      const [token, saved, savedEmail] = await Promise.all([storage.get(K_TOKEN), storage.get(K_SERVER), storage.get(K_EMAIL)]);
+      const srv = saved || DEFAULT_SERVER;
+      setServer(srv);
+      setEmail(savedEmail);
+      configure(srv, token);
+      if (token) {
+        try {
+          await api("/auth/me");
+          setSignedIn(true);
+        } catch {
+          /* expired or offline: the 401 handler clears it; offline keeps the token for next time */
+        }
+      }
+      setReady(true);
+    })();
+  }, [forget]);
+
+  const signIn = async (srv: string, mail: string, password: string) => {
+    const s = normaliseServer(srv || DEFAULT_SERVER);
+    configure(s, null);
+    const r = await api<{ token: string }>("/auth/login", { method: "POST", body: { email: mail.trim(), password, app: true } });
+    configure(s, r.token);
+    await Promise.all([storage.set(K_TOKEN, r.token), storage.set(K_SERVER, s), storage.set(K_EMAIL, mail.trim())]);
+    setServer(s);
+    setEmail(mail.trim());
+    setSignedIn(true);
+  };
+
+  const signOut = async () => {
+    await api("/auth/logout", { method: "POST" }).catch(() => {});
+    await forget();
+  };
+
+  return <AuthCtx.Provider value={{ ready, signedIn, email, server, signIn, signOut }}>{children}</AuthCtx.Provider>;
+}

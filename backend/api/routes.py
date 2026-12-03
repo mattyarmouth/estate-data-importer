@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api")
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=500)
+    app: bool = False          # the phone app keeps the token itself instead of a cookie
 
 
 @router.post("/auth/login")
@@ -39,6 +40,8 @@ def login(body: LoginIn, request: Request, response: Response, db: DBSession = D
     token = auth.login(db, body.email, body.password, ip)
     if not token:
         raise HTTPException(401, "That email and password don't match. Please try again.")
+    if body.app:
+        return {"ok": True, "token": token}
     response.set_cookie(auth.COOKIE, token, httponly=True, secure=settings.COOKIE_SECURE, samesite="lax",
                         max_age=settings.SESSION_HOURS * 3600, path="/")
     return {"ok": True}
@@ -46,7 +49,7 @@ def login(body: LoginIn, request: Request, response: Response, db: DBSession = D
 
 @router.post("/auth/logout")
 def logout(request: Request, response: Response, db: DBSession = Depends(get_db)):
-    auth.logout(db, request.cookies.get(auth.COOKIE))
+    auth.logout(db, auth.request_token(request))
     response.delete_cookie(auth.COOKIE, path="/")
     return {"ok": True}
 

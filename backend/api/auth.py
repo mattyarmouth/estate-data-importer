@@ -71,8 +71,17 @@ def logout(db: DBSession, token: str | None):
         db.commit()
 
 
+def request_token(request: Request) -> str | None:
+    """The website signs in with an httpOnly cookie; the phone app sends the same kind of session token
+    as a bearer header (native apps have no cross-site requests, so there's nothing for CSRF to exploit)."""
+    header = request.headers.get("authorization", "")
+    if header[:7].lower() == "bearer " and header[7:].strip():
+        return header[7:].strip()
+    return request.cookies.get(COOKIE)
+
+
 def current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
-    token = request.cookies.get(COOKIE)
+    token = request_token(request)
     if not token:
         raise HTTPException(401, "Please sign in.")
     s = db.scalar(select(Session).where(Session.token_hash == _token_hash(token)))

@@ -1,0 +1,171 @@
+import { useRef, useState } from "react";
+import { RefreshControl, ScrollView, ScrollViewInstance, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQuery } from "@tanstack/react-query";
+import { AiStatus, api, errorText, IssueGroup, Review } from "@/lib/api";
+import { n, plural } from "@/lib/format";
+import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, SplitBar, T, Tile } from "../ui";
+import { AiPanel } from "./AiPanel";
+import { IssueCard } from "./IssueCard";
+import { ReviewProvider, useReview } from "./ReviewContext";
+
+type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string };
+
+export default function ReviewView({ runId, onExportStarted, header }: { runId: number; onExportStarted: () => void; header?: React.ReactNode }) {
+  return (
+    <ReviewProvider runId={runId} toastOffset={96}>
+      <Inner runId={runId} onExportStarted={onExportStarted} header={header} />
+    </ReviewProvider>
+  );
+}
+
+function DoneList({ groups, info }: { groups: IssueGroup[]; info?: boolean }) {
+  if (!groups.length) return null;
+  return (
+    <View style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.greenLine, borderRadius: 14, overflow: "hidden" }}>
+      <Text style={[T.small, { fontWeight: "600", color: C.greenText, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#d1fae5" }]}>
+        {info ? "Checked" : "Decided"} – {plural(groups.length, "problem type", "problem types")}
+      </Text>
+      {groups.map((g, i) => (
+        <View key={g.code} style={i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }}><IssueCard group={g} info={info} /></View>
+      ))}
+    </View>
+  );
+}
+
+function Inner({ runId, onExportStarted, header }: { runId: number; onExportStarted: () => void; header?: React.ReactNode }) {
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const needsY = useRef(0);
+  const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
+  const ai = useQuery({ queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`) });
+  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<RecentGroup[]>(`/runs/${runId}/decision-groups`) });
+  const { applyRecommendations, undo, refresh } = useReview();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmExport, setConfirmExport] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  if (review.isLoading) return <Loading />;
+  if (!review.data) return <View style={{ padding: 16 }}><Alert kind="error">{errorText(review.error, "We couldn't load the review.")}</Alert></View>;
+  const r = review.data, h = r.health;
+  const all = [...r.needs_decision, ...r.for_information];
+  const recommendable = all.reduce((a, g) => a + (g.undecided_records ? g.recommendation?.applicable_records ?? 0 : 0), 0);
+  const waitingGroups = r.needs_decision.filter((g) => g.undecided_records > 0);
+  const doneGroups = r.needs_decision.filter((g) => g.undecided_records === 0);
+  const infoWaiting = r.for_information.filter((g) => g.undecided_records > 0);
+  const infoDone = r.for_information.filter((g) => g.undecided_records === 0);
+  const goToDecisions = () => scroll.current?.scrollTo({ y: Math.max(0, needsY.current - 8), animated: true });
+  const startExport = async () => {
+    setConfirmExport(false); setError(null);
+    try {
+      await api(`/runs/${runId}/exports`, { method: "POST" });
+      onExportStarted();
+    } catch (e) { setError(errorText(e)); }
+  };
+  const applyAll = async () => {
+    setBusy(true); setError(null);
+    const res = await applyRecommendations({});
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+  };
+  const { decided, total } = r.decisions;
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.brand} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}>
+        {header}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          <Tile label="Contacts in the file" value={n(r.summary.total)} />
+          <Tile label="Ready to import" value={n(h.ready + h.with_note)} sub={`${r.summary.total ? Math.round(((h.ready + h.with_note) / r.summary.total) * 100) : 0}% of the file`} tone="green" />
+          <Tile label="Need your decision" value={n(h.waiting)} sub="Won't be imported until decided" tone={h.waiting ? "amber" : undefined} />
+          <Tile label="Tidy-ups made for you" value={n(r.changes.reduce((a, c) => a + c.count, 0))} sub="Automatic, safe changes" />
+        </View>
+        <Card>
+          <Text style={T.h3}>Where every contact stands</Text>
+          <SplitBar total={h.total} parts={[
+            { label: "Ready", value: h.ready, color: C.good }, { label: "Ready, with a note", value: h.with_note, color: C.series },
+            { label: "Waiting for you", value: h.waiting, color: C.warning }, { label: "Left out", value: h.left_out, color: C.neutral },
+          ]} />
+          <Text style={T.tiny}>"With a note" means something we couldn't use was kept in the contact's notes instead of being lost.</Text>
+        </Card>
+
+        {recommendable > 0 && ai.data && !ai.data.available && (
+          <Card style={{ backgroundColor: C.sky, borderColor: C.skyLine }}>
+            <Text style={[T.h3, { color: C.skyText }]}>We have a recommendation for {plural(recommendable, "contact", "contacts")}</Text>
+            <Text style={[T.small, { color: C.skyText }]}>Each one says why. You can apply them all at once, or one by one below – and undo any of them.</Text>
+            <Button title={`Apply all our recommendations (${n(recommendable)})`} onPress={applyAll} disabled={busy} full />
+          </Card>
+        )}
+        <AiPanel runId={runId} onGoToDecisions={goToDecisions} />
+
+        <View style={{ gap: 12 }} onLayout={(e) => { needsY.current = e.nativeEvent.layout.y; }}>
+          <View style={{ gap: 4 }}>
+            <Text style={T.h2} accessibilityRole="header">Needs your decision</Text>
+            <Text style={T.small}>These contacts won't be imported until you decide.</Text>
+          </View>
+          {total > 0 && (
+            <View style={{ gap: 4 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={T.small}>Decisions made</Text><Text style={[T.small, T.strong]}>{n(decided)} of {n(total)}</Text>
+              </View>
+              <ProgressBar done={decided} total={total} label="Decisions made" color={decided === total ? C.good : C.series} />
+            </View>
+          )}
+          {waitingGroups.length === 0 && <Alert kind="success">Nothing is waiting for you. You can create the import files.</Alert>}
+          {waitingGroups.map((g) => <IssueCard key={g.code} group={g} />)}
+          <DoneList groups={doneGroups} />
+        </View>
+
+        {r.for_information.length > 0 && (
+          <View style={{ gap: 12 }}>
+            <View style={{ gap: 4 }}>
+              <Text style={T.h2} accessibilityRole="header">Worth checking</Text>
+              <Text style={T.small}>These contacts will be imported either way. Nothing is lost – anything we couldn't use is kept in the contact's notes – but you can fix values or follow our recommendation.</Text>
+            </View>
+            {infoWaiting.map((g) => <IssueCard key={g.code} group={g} info />)}
+            <DoneList groups={infoDone} info />
+          </View>
+        )}
+
+        {groups.data && groups.data.length > 0 && (
+          <View style={{ gap: 8 }}>
+            <Text style={T.h2} accessibilityRole="header">Your recent decisions</Text>
+            <View style={{ backgroundColor: "#fff", borderWidth: 1, borderColor: C.line, borderRadius: 14, overflow: "hidden" }}>
+              {groups.data.slice(0, 8).map((g, i) => (
+                <View key={g.group_id} style={[{ flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 14, paddingVertical: 4 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }]}>
+                  <View style={{ flex: 1, gap: 4, paddingVertical: 6 }}>
+                    {g.source !== "person" && <Pill tone={g.source === "ai" ? "violet" : "green"} text={g.source === "ai" ? "AI" : "Rules"} />}
+                    <Text style={T.small}><Text style={T.strong}>{g.choice}</Text> · {g.title} ({plural(g.records, "contact", "contacts")})</Text>
+                  </View>
+                  <Button title="Undo" variant="ghost" small onPress={() => undo(g.group_id)} />
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+        {error && <Alert kind="error">{error}</Alert>}
+      </ScrollView>
+
+      <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: "#fff", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 + insets.bottom, gap: 8 }}
+        accessibilityLabel="Your progress">
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[T.small, T.strong]}>{waitingGroups.length ? `${plural(h.waiting, "contact", "contacts")} waiting` : "Everything decided"}</Text>
+            {total > 0 && <ProgressBar done={decided} total={total} label={`${decided} of ${total} decided`} color={decided === total ? C.good : C.series} />}
+          </View>
+          {waitingGroups.length
+            ? <Button title="Next to decide ↓" small onPress={goToDecisions} />
+            : <Button title="Create files" small onPress={startExport} />}
+        </View>
+        {waitingGroups.length > 0 && (
+          <Button title="Create import files anyway" variant="ghost" small onPress={() => setConfirmExport(true)} />
+        )}
+      </View>
+      <Confirm open={confirmExport} title="Some contacts still need a decision" confirmLabel="Create the files anyway" cancelLabel="Keep reviewing"
+        onConfirm={startExport} onCancel={() => setConfirmExport(false)}
+        message={`${plural(r.waiting_records, "contact", "contacts")} won't be in the import file yet. They'll be listed in the "not imported" file. You can come back, decide, and create the files again at any time.`} />
+    </View>
+  );
+}

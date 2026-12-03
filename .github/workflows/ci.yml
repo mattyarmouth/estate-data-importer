@@ -24,6 +24,14 @@ jobs:
       - if: github.event_name == 'schedule'
         run: cd backend && RUN_SLOW=1 python -m pytest -q tests/test_performance.py
 
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: mobile/package-lock.json }
+      - run: cd mobile && npm ci && npm run typecheck && npx expo lint && npm test -- --ci && npm run export:web
+
   frontend-and-e2e:
     runs-on: ubuntu-latest
     services:

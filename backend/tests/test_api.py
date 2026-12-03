@@ -149,6 +149,25 @@ def test_session_cookie_flags():
     assert "httponly" in cookie and "samesite=lax" in cookie
 
 
+def test_phone_app_signs_in_with_a_bearer_token():
+    c = TestClient(app)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    r = c.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True}, headers=H)
+    assert r.status_code == 200 and "set-cookie" not in r.headers
+    token = r.json()["token"]
+    auth_h = {**H, "Authorization": f"Bearer {token}"}
+    assert c.get("/api/auth/me").status_code == 401                         # no cookie was set
+    assert c.get("/api/auth/me", headers=auth_h).json()["email"] == EMAIL
+    assert c.get("/api/auth/me", headers={"Authorization": "Bearer nonsense"}).status_code == 401
+    assert c.post("/api/projects", json={"name": "x"}, headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    c.post("/api/auth/logout", headers=auth_h)
+    assert c.get("/api/auth/me", headers=auth_h).status_code == 401         # signing out ends it
+    # the website's sign-in is unchanged: no token in the body
+    assert "token" not in c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H).json()
+
+
 def test_security_headers(client):
     r = client.get("/api/projects")
     assert r.headers["x-frame-options"] == "DENY" and "default-src 'self'" in r.headers["content-security-policy"]

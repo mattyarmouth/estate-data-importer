@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Data Importer",
+    "slug": "estate-data-importer",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "uk.co.dataimporter.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0f6b6b",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "uk.co.dataimporter.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "output": "single"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      "expo-sharing",
+      "expo-secure-store"
+    ],
+    "scheme": "dataimporter",
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiUrl": "https://64-227-36-164.sslip.io"
+    }
+  }
+}

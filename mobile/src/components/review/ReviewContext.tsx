@@ -39,24 +39,33 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
     await Promise.all(["review", "values", "ai", "file", "groups"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   }, [qc]);
 
-  /** Show a decision straight away on every list that holds the item; the server's answer then confirms or undoes it. */
-  const showDecided = useCallback((body: Record<string, unknown>) => {
-    const fps = body.fingerprints as string[] | undefined, action = body.action as string | undefined;
-    if (!fps?.length || !action) return;
+  /** Show the change straight away on every list holding the items; the server's answer then confirms or undoes it.
+   *  kind: a decision (one choice for the items, or every undecided one in the group with all_undecided),
+   *  our recommendations (each item's own), or bringing items back to undecided. */
+  const showNow = useCallback(async (kind: "decide" | "recommend" | "bringBack", body: Record<string, unknown>) => {
+    const fps = body.fingerprints as string[] | undefined, code = body.code as string | undefined;
+    const all = !!body.all_undecided;
+    if (!fps?.length && !all) return;
+    await qc.cancelQueries({ queryKey: ["values"] });   // a refresh already on its way mustn't overwrite this
+    const hits = (i: ValuesPage["items"][number]) => (all ? !i.decision : !!fps?.includes(i.fingerprint));
+    const decided = (page: ValuesPage, action: string, value: string | null) => ({
+      action, label: page.options.find((o) => o.id === action)?.label ?? action, value, source: "person" as const, reason: null,
+    });
     const mark = (page: ValuesPage): ValuesPage => ({
       ...page,
-      items: page.items.map((i) => (fps.includes(i.fingerprint) && !i.decision ? {
-        ...i, decision: {
-          action, label: page.options.find((o) => o.id === action)?.label ?? action,
-          value: (body.value as string | undefined) ?? null, source: "person" as const, reason: null,
-        },
-      } : i)),
+      items: page.items.map((i) => {
+        if (!hits(i)) return i;
+        if (kind === "bringBack") return { ...i, decision: null };
+        if (i.decision) return i;
+        if (kind === "recommend") return i.recommendation?.apply_ready ? { ...i, decision: decided(page, i.recommendation.action, i.recommendation.value) } : i;
+        return { ...i, decision: decided(page, body.action as string, (body.value as string | undefined) ?? null) };
+      }),
     });
-    qc.setQueriesData<ValuesPage | InfiniteData<ValuesPage>>({ queryKey: ["values"] }, (old) => {
+    qc.setQueriesData<ValuesPage | InfiniteData<ValuesPage>>({ queryKey: ["values", runId, ...(code ? [code] : [])] }, (old) => {
       if (!old) return old;
       return "pages" in old ? { ...old, pages: old.pages.map(mark) } : mark(old);
     });
-  }, [qc]);
+  }, [qc, runId]);
 
   const post = useCallback(async (path: string, body: Record<string, unknown>): Promise<Result> => {
     // One attempt; a big change comes back asking for confirmation, and is then sent once more with confirm: true.
@@ -64,9 +73,9 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
       try {
         // decisions, recommendations and bring-back all reply with a message and the group to undo
         const r = await api<Pick<DecisionReply, "message"> & { group_id?: string | null }>(path, { method: "POST", body: b });
-        await refresh();
         show({ message: r.message, groupId: r.group_id ?? undefined });
         feel.saved();
+        void refresh();   // counts and other lists catch up in the background; the change is already on screen
         return { ok: true, message: r.message };
       } catch (e) {
         const ask = e instanceof ApiError && e.status === 409 ? (e.detail as { needs_confirmation?: boolean; message?: string } | null) : null;
@@ -105,9 +114,9 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
 
   const value: Ctx = {
     runId, refresh, undo,
-    decide: (body) => { showDecided(body); return post(`/runs/${runId}/decisions`, body); },
-    applyRecommendations: (body) => post(`/runs/${runId}/recommendations/apply`, body),
-    bringBack: (code, fingerprints) => post(`/runs/${runId}/decisions/clear`, { code, fingerprints }),
+    decide: async (body) => { await showNow("decide", body); return post(`/runs/${runId}/decisions`, body); },
+    applyRecommendations: async (body) => { await showNow("recommend", body); return post(`/runs/${runId}/recommendations/apply`, body); },
+    bringBack: async (code, fingerprints) => { await showNow("bringBack", { code, fingerprints }); return post(`/runs/${runId}/decisions/clear`, { code, fingerprints }); },
   };
 
   return (

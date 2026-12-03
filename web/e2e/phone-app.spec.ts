@@ -72,6 +72,17 @@ test("phone app: sign in, upload, match columns, review, create the import files
   await page.getByRole("button", { name: /Next to decide/ }).click();
   await check(page);
 
+  // make a decision: it shows at once, the toast offers Undo, and undo puts it back
+  const before = await page.getByText(/^\d+ contacts? waiting$/).first().textContent();
+  await page.getByRole("button", { name: "Leave out" }).first().click();
+  await expect(page.getByText(/^Decided: Leave out/).first()).toBeVisible();
+  const toast = page.getByRole("alert").filter({ hasText: "left out" });
+  await expect(toast.getByRole("button", { name: "Undo" })).toBeVisible();
+  await expect(page.getByText(/^\d+ contacts? waiting$/).first()).not.toHaveText(before!);
+  await toast.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Undone.")).toBeVisible();
+  await expect(page.getByText(/^\d+ contacts? waiting$/).first()).toHaveText(before!);
+
   await page.getByRole("button", { name: "Create import files anyway" }).click();
   await page.getByRole("button", { name: "Create the files anyway" }).click();
   await expect(page.getByText("Your import files are ready")).toBeVisible({ timeout: 120_000 });
@@ -86,6 +97,13 @@ test("phone app: sign in, upload, match columns, review, create the import files
   await page.getByRole("link", { name: /AG00467/ }).first().click();
   await expect(page.getByText("What happened")).toBeVisible();
   await check(page);
+
+  // signing out asks first
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Sign out/ }).click();
+  await expect(page.getByText("Sign out of Data Importer?")).toBeVisible();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Data Importer" })).toBeVisible();
 });
 
 test("phone app on a 320px-wide screen: still fits, nothing cut off", async ({ page, baseURL }) => {

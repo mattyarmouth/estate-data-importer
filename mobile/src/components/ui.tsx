@@ -1,10 +1,11 @@
 import { ComponentProps, ReactNode, useState } from "react";
 import {
-  ActivityIndicator, FlatList, KeyboardTypeOptions, Modal, Platform, Pressable, RefreshControl, StyleProp, StyleSheet,
+  ActivityIndicator, KeyboardTypeOptions, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleProp, StyleSheet,
   Text, TextInput, TextStyle, View, ViewStyle,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { useIsLocked } from "@/lib/lockState";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "./OfflineBanner";
 
@@ -220,17 +221,20 @@ export function Select({ label, value, options, onChange, placeholder = "Chooseâ
       <Pressable onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel={`${label}: ${current?.label ?? placeholder}`}
         style={[s.input, { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]}>
         <Text style={[T.body, !current && { color: C.icon }]} numberOfLines={1}>{current?.label ?? placeholder}</Text>
-        <Text style={{ color: C.muted }}>â–¾</Text>
+        <Icon name="chevron-down" />
       </Pressable>
       <Sheet open={open} title={label} onClose={() => setOpen(false)}>
-        <FlatList data={options} keyExtractor={(o) => o.id} style={{ maxHeight: 480 }}
-          renderItem={({ item }) => (
-            <Pressable onPress={() => { onChange(item.id); setOpen(false); }} accessibilityRole="radio" aria-checked={item.id === value}
+        {/* a short list: on iPhone the sheet scrolls it; elsewhere it scrolls by itself (no list inside a list) */}
+        {(() => {
+          const rows = options.map((item) => (
+            <Pressable key={item.id} onPress={() => { onChange(item.id); setOpen(false); }} accessibilityRole="radio" aria-checked={item.id === value}
               style={({ pressed }) => [s.option, pressed && { backgroundColor: C.lineSoft }]}>
               <Text style={[T.body, item.id === value && { fontWeight: "600", color: C.brandDark }]}>{item.label}</Text>
               {item.id === value && <Icon name="checkmark" color={C.brand} />}
             </Pressable>
-          )} />
+          ));
+          return Platform.OS === "ios" ? rows : <ScrollView style={{ maxHeight: 480 }}>{rows}</ScrollView>;
+        })()}
       </Sheet>
     </>
   );
@@ -240,8 +244,14 @@ export function Select({ label, value, options, onChange, placeholder = "Chooseâ
 /** Names the dialog for screen readers in the web build (phones announce the sheet's heading instead). */
 const dialogName = (title: string) => (Platform.OS === "web" ? { "aria-label": title } : {});
 
-export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
-  if (Platform.OS === "ios") {
+export function Sheet({ open: wanted, title, onClose, children, compact }: {
+  open: boolean; title: string; onClose: () => void; children: ReactNode;
+  /** a short yes/no question: a small sheet from the bottom, not a full card */
+  compact?: boolean;
+}) {
+  const locked = useIsLocked();
+  const open = wanted && !locked;
+  if (Platform.OS === "ios" && !compact) {
     // iPhone: the system's own card sheet â€“ swipe down to close, the screen behind steps back
     return (
       <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
@@ -279,7 +289,7 @@ export function Confirm({ open, title, message, confirmLabel, cancelLabel = "Can
   onConfirm: () => void; onCancel: () => void; danger?: boolean;
 }) {
   return (
-    <Sheet open={open} title={title} onClose={onCancel}>
+    <Sheet open={open} title={title} onClose={onCancel} compact>
       {typeof message === "string" ? <Text style={T.body}>{message}</Text> : message}
       <View style={{ gap: 8, marginTop: 8 }}>
         <Button title={confirmLabel} variant={danger ? "danger" : "primary"} onPress={onConfirm} full />

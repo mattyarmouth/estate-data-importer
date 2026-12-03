@@ -1,11 +1,12 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AppState, Modal, Platform, Text, View } from "react-native";
+import { AppState, Platform, StyleSheet, Text, View } from "react-native";
 import * as LocalAuthentication from "expo-local-authentication";
 import * as ScreenCapture from "expo-screen-capture";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button, C, T } from "@/components/ui";
 import { useAuth } from "./auth";
 import { storage } from "./storage";
+import { LockedCtx } from "./lockState";
 
 const K_LOCK = "importer.lock";
 /** Away for longer than this and the app asks for a fingerprint or face again. */
@@ -41,7 +42,8 @@ async function protectScreen(on: boolean) {
 /**
  * Optional: ask for the phone's fingerprint, face or passcode when the app opens, and when it comes back
  * after more than a minute away – customer contact lists shouldn't be one tap away on a lost phone.
- * The lock is a full-screen modal, so it covers sheets and modal screens too.
+ * The lock covers the whole app; sheets close while it shows (on iPhone nothing can be shown on top of an open
+ * sheet, so the lock is never hidden behind one), and the review list is an ordinary screen, not a modal one.
  */
 export function LockProvider({ children }: { children: ReactNode }) {
   const { signedIn, signOut } = useAuth();
@@ -92,17 +94,23 @@ export function LockProvider({ children }: { children: ReactNode }) {
   if (!ready) return null;
   return (
     <LockCtx.Provider value={{ available, enabled, setEnabled }}>
-      {children}
-      <Modal visible={locked && signedIn} animationType="none" presentationStyle="fullScreen" onRequestClose={() => {}}>
-        <View style={{ flex: 1, backgroundColor: C.bg }}>
-          <SafeAreaView style={{ flex: 1, padding: 24, justifyContent: "center", gap: 16 }}>
-            <Text style={T.h1} accessibilityRole="header">Data Importer is locked</Text>
-            <Text style={T.body}>Use your fingerprint, face or phone passcode to carry on.</Text>
-            <Button title="Unlock" onPress={tryUnlock} full />
-            <Button title="Sign out instead" variant="ghost" onPress={async () => { setLocked(false); await signOut(); }} full />
-          </SafeAreaView>
+      <LockedCtx.Provider value={locked && signedIn}>
+        {/* the app stays where it was underneath, but hidden from screen readers while locked */}
+        <View style={{ flex: 1 }} importantForAccessibility={locked && signedIn ? "no-hide-descendants" : "auto"}
+          accessibilityElementsHidden={locked && signedIn}>
+          {children}
         </View>
-      </Modal>
+        {locked && signedIn && (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: C.bg }]} accessibilityViewIsModal>
+            <SafeAreaView style={{ flex: 1, padding: 24, justifyContent: "center", gap: 16 }}>
+              <Text style={T.h1} accessibilityRole="header">Data Importer is locked</Text>
+              <Text style={T.body}>Use your fingerprint, face or phone passcode to carry on.</Text>
+              <Button title="Unlock" onPress={tryUnlock} full />
+              <Button title="Sign out instead" variant="ghost" onPress={async () => { setLocked(false); await signOut(); }} full />
+            </SafeAreaView>
+          </View>
+        )}
+      </LockedCtx.Provider>
     </LockCtx.Provider>
   );
 }

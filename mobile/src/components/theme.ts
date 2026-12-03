@@ -33,6 +33,8 @@ const DARK: Palette = {
 
 /** Follows the phone's light/dark setting as the app opens (styles are made once, so a change applies next launch). */
 export const IS_DARK = Appearance.getColorScheme() === "dark";
+// …and keep the keyboard, switches and system dialogs on the same setting until then, so nothing is half-themed
+try { Appearance.setColorScheme(IS_DARK ? "dark" : "light"); } catch { /* not supported here */ }
 export const C: Palette = IS_DARK ? DARK : LIGHT;
 
 export const T = StyleSheet.create({

@@ -21,6 +21,13 @@ import { IS_DARK } from "@/components/theme";
 // only screen patterns (/files/[id]) and record numbers, never names or values.
 Observe.configure({ integrations: { "expo-router": true } });
 
+// A promise that fails with nobody handling it is a bug: report it too (Hermes tracks these; ignore if not available).
+type Tracker = { enablePromiseRejectionTracker?: (o: { allRejections: boolean; onUnhandled: (id: number, e: unknown) => void }) => void };
+(globalThis as { HermesInternal?: Tracker }).HermesInternal?.enablePromiseRejectionTracker?.({
+  allRejections: true,
+  onUnhandled: (_id, e) => { if (!__DEV__) Observe.reportError(e); },
+});
+
 const queryClient = new QueryClient({ defaultOptions: { queries: {
   // one more try for a dropped connection or a server hiccup; an answer like "not found" won't change
   retry: (count, e) => count < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500),
@@ -59,7 +66,7 @@ function Navigator() {
         <Stack.Screen name="projects/[id]/find" options={{ title: "Find a record" }} />
         <Stack.Screen name="projects/[id]/record" options={{ title: "Record" }} />
         <Stack.Screen name="files/[id]" options={{ title: "File" }} />
-        <Stack.Screen name="review/[runId]/[code]" options={{ title: "Review", presentation: "modal" }} />
+        <Stack.Screen name="review/[runId]/[code]" options={{ title: "Review" }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
@@ -95,8 +102,8 @@ function RootLayout() {
         <AuthProvider>
           <LockProvider>
             <StatusBar style={IS_DARK ? "light" : "dark"} />
-            <UpdateBanner />
             <Navigator />
+            <UpdateBanner />
           </LockProvider>
         </AuthProvider>
       </QueryClientProvider>

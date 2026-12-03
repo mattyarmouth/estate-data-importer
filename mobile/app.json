@@ -10,7 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "uk.co.dataimporter.app",
       "runtimeVersion": {
-        "policy": "appVersion"
+        "policy": "fingerprint"
       }
     },
     "android": {
@@ -27,7 +27,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "runtimeVersion": {
-        "policy": "appVersion"
+        "policy": "fingerprint"
       }
     },
     "web": {

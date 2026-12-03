@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { useEffect } from "react";
 import { AppState, Text } from "react-native";
 import { LockProvider, RELOCK_AFTER_MS, useLock } from "../lib/lock";
+import { Sheet } from "../components/ui";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 const mockAuth = jest.fn();
 const mockStore: Record<string, string | null> = {};
@@ -92,4 +94,20 @@ test("a phone with no fingerprint or face set up doesn't offer it", async () => 
   await waitFor(() => expect(screen.getByText("lock off")).toBeTruthy());
   expect(seen.lock!.available).toBe(false);
   expect(mockAuth).not.toHaveBeenCalled();
+});
+
+test("an open sheet closes while the app is locked, so nothing can sit on top of the lock", async () => {
+  mockStore["importer.lock"] = "1";
+  mockAuth.mockResolvedValue({ success: false });
+  const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+  await render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <LockProvider><Sheet open title="Customer details" onClose={() => {}}><Text>Mrs Jane Doe, 07700 900111</Text></Sheet></LockProvider>
+    </SafeAreaProvider>,
+  );
+  await waitFor(() => expect(screen.getByText("Data Importer is locked")).toBeTruthy());
+  expect(screen.queryByText("Mrs Jane Doe, 07700 900111")).toBeNull();
+  mockAuth.mockResolvedValueOnce({ success: true });
+  await fireEvent.press(screen.getByText("Unlock"));
+  await waitFor(() => expect(screen.getByText("Mrs Jane Doe, 07700 900111")).toBeTruthy());
 });

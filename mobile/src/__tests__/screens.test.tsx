@@ -144,9 +144,34 @@ test("review all: a decision shows at once, and is put back if the server refuse
   const option = R.values.options.find((o) => o.id === "surname_first") ?? R.values.options[0];
   await screen.findAllByText(waiting.items[0].value);
   await act(async () => { fireEvent.press(screen.getAllByText(option.label)[0]); });
-  expect(screen.getByText(new RegExp(`Decided: ${option.label}`))).toBeTruthy();       // before the server has answered
+  expect(await screen.findByText(new RegExp(`Decided: ${option.label}`))).toBeTruthy();   // before the server has answered
   await act(async () => { fail(new ApiError(422, "Someone else decided this already.")); });
   await waitFor(() => expect(screen.queryByText(new RegExp(`Decided: ${option.label}`))).toBeNull());
   expect(screen.getByText("Someone else decided this already.")).toBeTruthy();
   void answer;
 });
+
+test.each([["checking", "Checking your file"], ["processing", "Tidying up the data"], ["exporting", "Creating your import files"]] as const)(
+  "a file that is %s shows its progress", async (status, text) => {
+    mockParams = { id: String(R.file.id) };
+    mockServer = server({ [`/files/${R.file.id}`]: { ...R.file, status } });
+    await renderScreen(<FileScreen />);
+    expect(await screen.findByText(text)).toBeTruthy();
+  });
+
+test("a file that failed explains it, and Try again starts it once even if tapped twice", async () => {
+  mockParams = { id: String(R.file.id) };
+  let starts = 0;
+  let finish: (v: unknown) => void = () => {};
+  mockServer = server({
+    [`/files/${R.file.id}`]: { ...R.file, status: "failed", error: "The worker stopped." },
+    [`/files/${R.file.id}/runs`]: () => { starts++; return new Promise((res) => { finish = res; }); },
+  });
+  await renderScreen(<FileScreen />);
+  expect(await screen.findByText("The worker stopped.")).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByText("Try again")); });
+  await act(async () => { fireEvent.press(screen.getByText("Starting…")); });
+  expect(starts).toBe(1);
+  await act(async () => { finish({ id: 2 }); });
+});
+

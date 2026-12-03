@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, Created, errorText, ProjectSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { n } from "@/shared/format";
-import { Alert, Button, C, Card, Field, Screen, Sheet, Skeleton, T, Tile, Icon } from "@/components/ui";
+import { Alert, Button, C, Card, Confirm, Field, Screen, Sheet, Skeleton, T, Tile, Icon } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 import { useLock } from "@/lib/lock";
 import { ObserveInteractiveMarker } from "expo-observe";
@@ -20,6 +20,7 @@ export default function Projects() {
   const { signOut, email } = useAuth();
   const projects = useQuery({ queryKey: ["projects"], queryFn: ({ signal }) => api<ProjectSummary[]>("/projects", { signal }) });
   const [creating, setCreating] = useState(false);
+  const [confirmOut, setConfirmOut] = useState(false);
   const [name, setName] = useState("");
   const [source, setSource] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export default function Projects() {
     <Screen onRefresh={() => projects.refetch()} refreshing={projects.isRefetching}
       footer={<Button title="New customer onboarding" onPress={() => setCreating(true)} full />}>
       <Stack.Screen options={{ title: "Onboardings", headerRight: () => (
-        <Pressable onPress={signOut} accessibilityRole="button" accessibilityLabel={`Sign out${email ? ` ${email}` : ""}`} hitSlop={10} style={{ padding: 8 }}>
+        <Pressable onPress={() => setConfirmOut(true)} accessibilityRole="button" accessibilityLabel={`Sign out${email ? ` ${email}` : ""}`} hitSlop={10} style={{ padding: 8 }}>
           <Text style={{ color: C.brandDark, fontWeight: "600" }}>Sign out</Text>
         </Pressable>
       ) }} />
@@ -84,6 +85,8 @@ export default function Projects() {
         </View>
       ))}
       <ThisPhone />
+      <Confirm open={confirmOut} title="Sign out of Data Importer?" message="You'll need your email and password to sign in again on this phone."
+        confirmLabel="Sign out" onConfirm={() => { setConfirmOut(false); signOut(); }} onCancel={() => setConfirmOut(false)} />
       <Sheet open={creating} title="New customer onboarding" onClose={() => setCreating(false)}>
         <Field label="Customer name" value={name} onChangeText={setName} autoCapitalize="words" placeholder="e.g. Smith & Co Lettings" autoFocus />
         <Field label="Their old system (optional)" value={source} onChangeText={setSource} autoCapitalize="words" placeholder="e.g. Reapit" />

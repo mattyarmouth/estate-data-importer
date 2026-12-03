@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, Platform, Text, View } from "react-native";
 import * as Updates from "expo-updates";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ const CHECK_EVERY_MS = 30 * 60_000;
 export function UpdateBanner() {
   const { isUpdatePending } = Updates.useUpdates();
   const insets = useSafeAreaInsets();
+  const [dismissed, setDismissed] = useState(false);
   const last = useRef(0);
   useEffect(() => {
     if (Platform.OS === "web" || !Updates.isEnabled || __DEV__) return;
@@ -25,12 +26,16 @@ export function UpdateBanner() {
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") check(); });
     return () => sub.remove();
   }, []);
-  if (!isUpdatePending) return null;
+  if (!isUpdatePending || dismissed) return null;
   return (
-    <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.brandLight,
-      borderBottomWidth: 1, borderBottomColor: C.brandLine, paddingHorizontal: 16, paddingTop: insets.top + 6, paddingBottom: 6 }}>
-      <Text style={{ flex: 1, color: C.text, fontSize: 13 }}>An update to the app is ready.</Text>
-      <Button title="Restart now" small variant="secondary" onPress={() => Updates.reloadAsync().catch(() => {})} />
+    <View pointerEvents="box-none" style={{ position: "absolute", left: 12, right: 12, bottom: insets.bottom + 84, alignItems: "center" }}>
+      <View accessibilityRole="alert" style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: C.card, borderWidth: 1,
+        borderColor: C.brandLine, borderRadius: 12, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, maxWidth: 560, width: "100%",
+        shadowColor: C.shadow, shadowOpacity: 0.15, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 6 }}>
+        <Text style={{ flex: 1, color: C.text, fontSize: 14 }}>An update to the app is ready.</Text>
+        <Button title="Later" small variant="ghost" onPress={() => setDismissed(true)} />
+        <Button title="Restart now" small onPress={() => Updates.reloadAsync().catch(() => {})} />
+      </View>
     </View>
   );
 }

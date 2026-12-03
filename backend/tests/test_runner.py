@@ -93,6 +93,12 @@ def _decision(rec_raw, code, action, value=None):
     return {(code, fingerprint(code, rec_raw)): {"action": action, "value": value}}
 
 
+def _contact_decision(rec, code, action, value=None):
+    """Names and duplicates are decided per contact, so take the fingerprint from the contact's own problem."""
+    fp = next(i["fp"] for i in rec["issues"] if i["code"] == code)
+    return {(code, fp): {"action": action, "value": value}}
+
+
 def test_decisions_applied(tmp_path):
     prof, mapping, fd = _setup(SAMPLE_CONTACTS)
     process_file(SAMPLE_CONTACTS, prof["format"], mapping, fd, tmp_path / "run")
@@ -102,10 +108,10 @@ def test_decisions_applied(tmp_path):
     d = {}
     d |= _decision("Taylor Grace", "NAME_ORDER_UNCLEAR", "surname_first")
     d |= _decision("SMITH John", "NAME_ORDER_UNCLEAR", "surname_first")
-    d |= _decision("Occupier", "NAME_JUNK", "exclude")
-    d |= _decision("TBC", "NAME_JUNK", "edit", "Mrs Tina Brown")
-    d |= _decision("", "NAME_MISSING", "edit", "Mr Joe Bloggs")
-    d |= _decision("Mr & Mrs", "NAME_TITLES_ONLY", "edit", "Mr & Mrs Green")
+    d |= _contact_decision(by_name["Occupier"], "NAME_JUNK", "exclude")
+    d |= _contact_decision(by_name["TBC"], "NAME_JUNK", "edit", "Mrs Tina Brown")
+    d |= _contact_decision(by_name[""], "NAME_MISSING", "edit", "Mr Joe Bloggs")
+    d |= _contact_decision(by_name["Mr & Mrs"], "NAME_TITLES_ONLY", "edit", "Mr & Mrs Green")
     d |= _decision("Exors of the late Mrs M Taylor", "NAME_EXECUTORS", "import_as_organisation")
     d |= _decision(notes_card["notes"][:200], "NOTES_CARD_NUMBER", "redact")
     d |= _decision("j.smith@gmial.com", "EMAIL_POSSIBLE_TYPO", "use_suggestion")

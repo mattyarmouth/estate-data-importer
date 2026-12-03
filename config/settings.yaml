@@ -1,5 +1,5 @@
 # Global engine settings. Project overrides may only make checks stricter.
-rules_version: "contacts-1.0.0"
+rules_version: "contacts-1.1.0"  # 1.1: per-contact decisions for names and duplicates
 
 processing:
   chunk_size: 50000

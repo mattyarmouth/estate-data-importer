@@ -32,7 +32,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session as DBSession
 
 from engine import messages
-from engine.issues import BLOCKER, ISSUE_TYPES
+from engine.issues import BLOCKER, ISSUE_TYPES, PER_CONTACT
 
 from . import services, settings
 from .db import utcnow
@@ -265,9 +265,12 @@ def _plain_name(s: str) -> str:
     return " ".join(_words(s))
 
 
-def guard(code: str, action: str, value: str | None, iss: Issue) -> str | None:
+def guard(code: str, action: str, value: str | None, iss: Issue, records: int = 1) -> str | None:
     """Returns why an AI choice must NOT be applied, or None if it's safe."""
     ctx = iss.context or {}
+    if code in PER_CONTACT and records > 1 and action in ("edit", "exclude"):
+        # the AI only saw one of these contacts; its answer can't be applied to the others
+        return f"This value is on {records} different contacts, so each one has to be worked out separately."
     if action == "edit" and code.startswith("NAME_"):
         typed = set(_words(value or ""))
         unsupported = typed - _evidence_words(iss.raw, ctx)
@@ -432,7 +435,7 @@ def _record(db: DBSession, ai: AiRun, project_id: int, code: str, batch: list[tu
             except services.ChoiceError as e:
                 why_not = f"Its answer didn't pass our checks: {e}"
             else:
-                why_not = guard(code, action, value, iss)
+                why_not = guard(code, action, value, iss, count)
         sug = AiSuggestion(ai_run_id=ai.id, code=code, fp=iss.fp, records=count, action=action,
                            value=value if action in ("edit", "edit_value") else None,
                            confidence=confidence if confidence in ("high", "medium", "low") else "low",

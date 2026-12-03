@@ -26,7 +26,7 @@ from typing import Literal
 
 from . import config, messages
 from .entities import contacts
-from .issues import BLOCKER, make_issue
+from .issues import BLOCKER, make_issue, personalise
 from .readers import FileFormat, iter_rows, sha256_file
 from .rules import text
 
@@ -294,9 +294,9 @@ def _duplicates_pass(run_dir: Path) -> int:
                     break
             if hit:
                 field, value, other = hit
-                out.write(json.dumps({"row": row, "issue": make_issue("DUPLICATE_POSSIBLE", field, value,
-                                                                      other_row=other[0], other_ref=other[1])},
-                                     ensure_ascii=False) + "\n")
+                issue = personalise(make_issue("DUPLICATE_POSSIBLE", field, value, other_row=other[0],
+                                               other_ref=other[1]), lid, row)
+                out.write(json.dumps({"row": row, "issue": issue}, ensure_ascii=False) + "\n")
                 found += 1
             if lid and ("l", lid) in keys:
                 if ("l", lid) in seen:

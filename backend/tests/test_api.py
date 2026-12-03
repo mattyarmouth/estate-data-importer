@@ -742,3 +742,82 @@ def test_a_retried_ai_pass_doesnt_duplicate_anything(client, monkeypatch):
         assert (db.get(AiRun, aid).rule_group, db.get(AiRun, aid).ai_group) == groups
     assert again[0] == first[0]                      # no extra decisions
     assert again[1] <= first[1]                      # suggestions recalculated, not stacked up
+
+
+# ------------------------------------------------------------------ per-contact decisions (regression)
+def _shared_junk_file(tmp_path):
+    """Three different people all called 'TBC', plus two genuinely identical 'Taylor Grace' values."""
+    p = tmp_path / "shared_values.csv"
+    p.write_text(
+        "ContactID,Fullname,Tel1,Tel2,Email,Addr1,Addr2,Town,County,PCode,ContactType,Created,Notes\r\n"
+        "C-1,TBC,07700 900101,,richard.johnson@example.com,1 High St,,Leeds,,LS1 1AA,Tenant,25/02/2020,\r\n"
+        "C-2,TBC,07700 900102,,jack.turner@example.com,2 High St,,Leeds,,LS1 1AA,Tenant,25/02/2020,\r\n"
+        "C-3,TBC,07700 900103,,amy.patel@example.com,3 High St,,Leeds,,LS1 1AA,Tenant,25/02/2020,\r\n"
+        "C-4,Mr John Smith,07700 900104,,john.smith@example.com,4 High St,,Leeds,,LS1 1AA,Tenant,25/02/2020,\r\n",
+        encoding="utf-8")
+    return p
+
+
+def test_junk_names_on_different_contacts_are_decided_one_contact_at_a_time(client, tmp_path):
+    pid = new_project(client, "Shared values")
+    fid = upload(client, pid, _shared_junk_file(tmp_path))
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    items = client.get(f"/api/runs/{rid}/issues/NAME_JUNK?status=all").json()["items"]
+    # three separate items, one per contact - not one item covering all three
+    assert len(items) == 3 and all(i["records"] == 1 for i in items)
+
+
+def test_ai_names_each_contact_from_its_own_email_never_one_name_for_all(client, tmp_path, monkeypatch):
+    from api import ai_review, settings
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+
+    def from_own_email(code, items):
+        out = []
+        for it in items:
+            emails = (it.get("contact") or {}).get("emails") or []
+            if code == "NAME_JUNK" and emails:
+                first, last = emails[0].split("@")[0].split(".")
+                out.append({"id": it["id"], "action": "edit", "value": f"{first.title()} {last.title()}",
+                            "confidence": "high", "reason": "The email shows the name."})
+            else:
+                out.append({"id": it["id"], "action": "leave_for_person", "value": None, "confidence": "low",
+                            "reason": "Not sure."})
+        return out, {"input_tokens": 1, "output_tokens": 1}
+
+    monkeypatch.setattr(ai_review, "call_model", from_own_email)
+    pid = new_project(client, "Own names")
+    fid = upload(client, pid, _shared_junk_file(tmp_path))
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    client.post(f"/api/runs/{rid}/ai", headers=H)
+    work()
+    names_by_row = {}
+    for row in (1, 2, 3):
+        rec = client.get(f"/api/runs/{rid}/records/{row}").json()
+        names_by_row[row] = rec["after"]["addressee"] if "after" in rec else str(rec)
+    assert "Richard Johnson" in names_by_row[1]
+    assert "Jack Turner" in names_by_row[2]
+    assert "Amy Patel" in names_by_row[3]
+
+
+def test_ai_never_types_a_name_for_a_value_shared_by_several_contacts():
+    from types import SimpleNamespace
+
+    from api.ai_review import guard
+    iss = SimpleNamespace(raw="TBC", context={"emails": ["richard.johnson@example.com"], "phones": []})
+    assert "3 different contacts" in guard("NAME_JUNK", "edit", "Richard Johnson", iss, records=3)
+    assert guard("NAME_JUNK", "edit", "Richard Johnson", iss, records=1) is None
+    # value-level problems are fine to decide once for every repeat
+    assert guard("ROLE_UNKNOWN", "edit_value", "applicant", iss, records=40) is None
+
+
+def test_engine_gives_per_contact_problems_their_own_fingerprint():
+    from engine.issues import make_issue, personalise
+    a = personalise(make_issue("NAME_JUNK", "name", "TBC"), "C-1", 1)
+    b = personalise(make_issue("NAME_JUNK", "name", "TBC"), "C-2", 2)
+    c = personalise(make_issue("ROLE_UNKNOWN", "role", "Lead"), "C-1", 1)
+    d = personalise(make_issue("ROLE_UNKNOWN", "role", "Lead"), "C-2", 2)
+    assert a["fp"] != b["fp"] and c["fp"] == d["fp"]

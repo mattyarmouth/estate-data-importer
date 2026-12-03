@@ -63,6 +63,21 @@ def fingerprint(code: str, raw: str | None) -> str:
     return hashlib.sha1(f"{code}|{norm}".encode()).hexdigest()[:16]
 
 
+# Problems whose right answer depends on WHICH contact it is, not just on the value. Five contacts all named
+# "TBC" are five different people, so each gets its own decision (a typed name, leave out...), never one
+# decision shared by every contact with the same value.
+PER_CONTACT = frozenset({"NAME_JUNK", "NAME_MISSING", "NAME_TITLES_ONLY", "NAME_INITIAL_UNASSIGNED",
+                         "DUPLICATE_POSSIBLE"})
+
+
+def personalise(issue: dict, legacy_id: str | None, row: int) -> dict:
+    """Give a per-contact problem its own fingerprint (old reference + row), so its decision applies to this
+    contact only. Other problems keep the value-based fingerprint, so one decision covers every repeat."""
+    if issue["code"] in PER_CONTACT:
+        issue["fp"] = fingerprint(issue["code"], f"{issue['raw']}\x1f{legacy_id or ''}#{row}")
+    return issue
+
+
 def make_issue(code: str, field: str, raw: str | None, **data) -> dict:
     issue: dict[str, Any] = {"code": code, "field": field, "severity": severity(code), "raw": raw or "",
              "fp": fingerprint(code, raw)}

@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 
 from .. import config
-from ..issues import BLOCKER, default_option, make_issue, options
+from ..issues import BLOCKER, default_option, make_issue, options, personalise
 from ..rules import dates, emails, names, phones, postcodes, text
 
 RULE_ID_GENERATED = "ID.GENERATED@1"
@@ -226,7 +226,9 @@ def apply_name_result(rec: dict, nr: dict, field: str, raw: str):
 
 
 def finalise(rec: dict):
-    """Merge extra notes into the notes field and set the record status."""
+    """Merge extra notes into the notes field, give per-contact problems their own fingerprint, set the status."""
+    for issue in rec["issues"]:
+        personalise(issue, rec.get("legacy_id"), rec["row"])
     extra = rec.pop("_notes_extra", [])
     if extra:
         rec["notes"] = "\n".join(([rec["notes"]] if rec["notes"] else []) + extra)

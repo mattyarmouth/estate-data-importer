@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
-from engine.issues import ISSUE_TYPES
+from engine.issues import ISSUE_TYPES, PER_CONTACT
 from engine.profile import TARGETS, file_questions, validate_mapping
 
 from . import ai_review, auth, jobs, services, settings
@@ -438,6 +438,9 @@ def decide(rid: int, body: DecisionIn, db: DBSession = Depends(get_db), user: Us
         choices = [(fp, body.action, value) for fp in fps]
     if not choices:
         raise HTTPException(422, "There's nothing left to decide here.")
+    if body.code in PER_CONTACT and any(a == "edit" and counts.get(fp, 1) > 1 for fp, a, _ in choices):
+        raise HTTPException(422, "This value is on more than one contact, so a typed name would be given to all of "
+                                 "them. Process the file again to decide each contact separately.")
     # A double-click or a second tab can send the same decision twice: don't record it again, or "Undo"
     # would appear to do nothing (the identical earlier decision would still apply).
     def same(fp: str, a: str, v: str | None) -> bool:

@@ -43,7 +43,7 @@ export default function FindRecord() {
                 <Text style={T.h3}>{h.name || "(no name)"}</Text>
                 <Text style={T.small}>{h.reference} · {h.file}</Text>
               </View>
-              <Text style={{ color: "#94a3b8", fontSize: 18 }}>›</Text>
+              <Text style={{ color: "#94a3b8", fontSize: 18 }} aria-hidden>›</Text>
             </Pressable>
           ))}
         </View>

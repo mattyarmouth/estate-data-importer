@@ -1,0 +1,14 @@
+appId: uk.co.dataimporter.app
+name: Going offline shows a banner and the app recovers when the connection is back
+---
+- runFlow: subflows/sign-in.yaml
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible: ".*offline.*"
+    timeout: 20000
+- takeScreenshot: offline
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible: ".*offline.*"
+    timeout: 30000
+- assertVisible: "Onboardings"

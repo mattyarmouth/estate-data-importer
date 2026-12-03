@@ -14,7 +14,7 @@ export function ErrorView({ error, title, onRetry, fallback }: { error: unknown;
       <Text style={[T.body, { color: C.redText }]}>{errorText(error, fallback)}</Text>
       {onRetry && <Button title="Try again" variant="secondary" small onPress={onRetry} style={{ alignSelf: "flex-start" }} />}
       {details && (
-        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8}>
+        <Pressable onPress={() => setOpen(!open)} accessibilityRole="button" aria-expanded={open} hitSlop={8}>
           <Text style={[T.tiny, { color: C.redText, textDecorationLine: "underline" }]}>{open ? "Hide details" : "Details"}</Text>
         </Pressable>
       )}

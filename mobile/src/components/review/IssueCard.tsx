@@ -40,14 +40,13 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
   if (waiting === 0) {
     return (
       <Pressable onPress={() => router.push(reviewHref(runId, group, "decided"))} accessibilityRole="button"
-        accessibilityLabel={`${group.title}. Decided: ${decidedText}. See decisions`}
         style={({ pressed }) => [{ paddingVertical: 12, paddingHorizontal: 14, flexDirection: "row", alignItems: "center", gap: 10 }, pressed && { backgroundColor: C.lineSoft }]}>
-        <Text style={{ color: C.good, fontWeight: "700" }}>✓</Text>
+        <Text style={{ color: C.good, fontWeight: "700" }} aria-hidden>✓</Text>
         <View style={{ flex: 1 }}>
           <Text style={[T.body, { color: C.text, fontWeight: "500" }]}>{group.title}</Text>
           {decidedText ? <Text style={[T.small, { color: C.greenText }]}>Decided: {decidedText}</Text> : null}
         </View>
-        <Text style={{ color: "#94a3b8", fontSize: 18 }}>›</Text>
+        <Text style={{ color: "#94a3b8", fontSize: 18 }} aria-hidden>›</Text>
       </Pressable>
     );
   }

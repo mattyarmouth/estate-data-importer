@@ -66,7 +66,7 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
             {d && <Text style={T.small}>{d.description} {d.consequence}</Text>}
             <View style={{ flexDirection: "row", backgroundColor: "#e2e8f0", borderRadius: 10, padding: 3 }} accessibilityRole="tablist">
               {TABS.map(([id, label]) => (
-                <Pressable key={id} onPress={() => { setTab(id); setPage(1); setSelected(new Set()); }} accessibilityRole="tab" accessibilityState={{ selected: tab === id }}
+                <Pressable key={id} onPress={() => { setTab(id); setPage(1); setSelected(new Set()); }} accessibilityRole="tab" aria-selected={tab === id}
                   style={[{ flex: 1, minHeight: 40, borderRadius: 8, alignItems: "center", justifyContent: "center" }, tab === id && { backgroundColor: "#fff" }]}>
                   <Text style={[T.small, { fontWeight: "600" }, tab === id && { color: C.text }]}>{label}</Text>
                 </Pressable>

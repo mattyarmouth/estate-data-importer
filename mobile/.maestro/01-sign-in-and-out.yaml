@@ -1,0 +1,35 @@
+appId: uk.co.dataimporter.app
+name: Sign in, see the projects and this phone's settings, sign out
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Sign in to check and tidy your customers' contacts."
+# a wrong password gets a plain message, not a technical one
+- tapOn:
+    id: "email"
+- inputText: ${MAESTRO_EMAIL}
+- tapOn:
+    id: "password"
+- inputText: "not the password"
+- hideKeyboard
+- tapOn:
+    id: "sign-in"
+- extendedWaitUntil:
+    visible: "That email and password don't match. Please try again."
+    timeout: 20000
+- runFlow: subflows/sign-in.yaml
+- assertVisible: "New customer onboarding"
+- takeScreenshot: home
+- scrollUntilVisible:
+    element: "This phone"
+    direction: DOWN
+- assertVisible:
+    text: ".*Stays signed in for 30 days.*"
+- takeScreenshot: this-phone
+- scrollUntilVisible:
+    element: "Sign out.*"
+    direction: UP
+- tapOn: "Sign out.*"
+- extendedWaitUntil:
+    visible: "Data Importer"
+    timeout: 15000

@@ -1,0 +1,19 @@
+appId: uk.co.dataimporter.app
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Data Importer"
+    timeout: 30000
+- tapOn:
+    id: "email"
+- inputText: ${MAESTRO_EMAIL}
+- tapOn:
+    id: "password"
+- inputText: ${MAESTRO_PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "sign-in"
+- extendedWaitUntil:
+    visible: "Onboardings"
+    timeout: 30000

@@ -16,7 +16,7 @@ const stepIndex = (s: string) => ({ checking: 0, mapping: 1, questions: 2, proce
 
 function Steps({ current }: { current: number }) {
   return (
-    <View style={{ flexDirection: "row", gap: 4 }} accessible accessibilityLabel={`Step ${current + 1} of ${STEPS.length}: ${STEPS[current]}`}>
+    <View style={{ flexDirection: "row", gap: 4 }} accessible role="group" accessibilityLabel={`Step ${current + 1} of ${STEPS.length}: ${STEPS[current]}`}>
       {STEPS.map((s, i) => (
         <View key={s} style={{ flex: 1, gap: 4 }}>
           <View style={{ height: 4, borderRadius: 2, backgroundColor: i <= current ? C.brand : C.line }} />

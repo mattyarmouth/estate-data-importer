@@ -65,7 +65,6 @@ export default function Projects() {
               const l = LIGHT[p.completed ? "green" : p.light] ?? LIGHT.grey;
               return (
                 <Pressable key={p.id} onPress={() => router.push(`/projects/${p.id}`)} accessibilityRole="link"
-                  accessibilityLabel={`${p.name}. ${p.completed ? "Finished" : l.text}. ${p.files} ${p.files === 1 ? "file" : "files"}`}
                   style={({ pressed }) => [{ padding: 16, flexDirection: "row", alignItems: "center", gap: 12 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }, pressed && { backgroundColor: C.lineSoft }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={T.h3}>{p.name}</Text>
@@ -75,7 +74,7 @@ export default function Projects() {
                     <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: l.color }} />
                     <Text style={T.small}>{p.completed ? "Finished" : l.text}</Text>
                   </View>
-                  <Text style={{ color: "#94a3b8", fontSize: 18 }}>›</Text>
+                  <Text style={{ color: "#94a3b8", fontSize: 18 }} aria-hidden>›</Text>
                 </Pressable>
               );
             })}

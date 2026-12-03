@@ -1,0 +1,14 @@
+appId: uk.co.dataimporter.app
+name: The new-project form opens, needs a name, and closes without creating anything
+---
+- runFlow: subflows/sign-in.yaml
+- tapOn: "New customer onboarding"
+- assertVisible: "Customer name"
+- assertVisible:
+    text: "Create project"
+    enabled: false
+- takeScreenshot: new-project
+- tapOn:
+    text: "Close"
+    index: 0
+- assertNotVisible: "Customer name"

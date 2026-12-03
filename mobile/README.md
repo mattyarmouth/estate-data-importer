@@ -45,10 +45,28 @@ To try the app in a browser against a local server: start the backend on port 80
 
 Install Expo packages with `npx expo install <package>` so the versions match the SDK.
 
+Types, UK formatting and the review suggestion logic live in `../shared/` (copied into `src/shared/` –
+edit the originals, then `node ../scripts/sync-shared.mjs`). See `../shared/README.md`.
+
+## Tests
+
+| What | Where | Runs |
+|---|---|---|
+| Unit and component tests (`npm run test:coverage`, thresholds in package.json) | `src/__tests__/` | GitHub CI, every push |
+| The whole journey in the app's web build at phone size – sign in, upload, match columns, review, create and download the files, find a record – with accessibility checks on every screen and a 320px-wide (zoomed) check | `../web/e2e/phone-app.spec.ts` | GitHub CI, every push |
+| The real app on Android emulators, at normal and 200% text size: sign in, wrong password, the new-project form, going offline and back | `.maestro/` + `.eas/workflows/android-emulator-tests.yml` | Expo's cloud, once GitHub is linked to the Expo project |
+
+The emulator flows sign in with a test account set as EAS environment variables `MAESTRO_EMAIL` and
+`MAESTRO_PASSWORD` (environment "preview"); they only read, never change customer data.
+
 ## How it signs in
 
 The website uses a session cookie. The app asks the server for the same kind of session token
 (`POST /api/auth/login` with `"app": true`) and keeps it in the phone's keychain / keystore
-(`expo-secure-store`), sending it as `Authorization: Bearer …`. Signing out ends the session on the server.
-Downloads use the same token and are handed to the share sheet; nothing is kept on the phone afterwards
-except in its temporary cache.
+(`expo-secure-store`), sending it as `Authorization: Bearer …`, with the phone's name so it can be recognised.
+A phone stays signed in for 30 days after it was last used; any sign-in can be ended from the website's
+Phone app page ("Where you're signed in"). Signing out ends the session on the server.
+
+Optionally (the switch under "This phone"), the app asks for a fingerprint, face or passcode when it opens
+and after a minute away. Downloads use the same token and are handed to the share sheet; downloaded files
+are deleted before the next download and whenever the app starts.

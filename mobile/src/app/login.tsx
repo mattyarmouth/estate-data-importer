@@ -36,7 +36,7 @@ export default function Login() {
           </View>
           <View style={{ gap: 16, backgroundColor: "#fff", borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 20 }}>
             <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" testID="email" />
-            <Field label="Password" value={password} onChangeText={setPassword} secure autoComplete="password" onSubmit={submit} testID="password" />
+            <Field label="Password" value={password} onChangeText={setPassword} secure autoComplete="current-password" onSubmit={submit} testID="password" />
             {showServer && (
               <Field label="Server" value={server} onChangeText={setServer} keyboardType="url" autoComplete="url"
                 hint="The web address of your importer, e.g. importer.yourcompany.co.uk" />

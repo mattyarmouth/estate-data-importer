@@ -51,9 +51,11 @@ jobs:
       - run: sudo apt-get install -y postgresql-client
       - run: python -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
       - run: cd web && npm ci && npx tsc -b && npx vitest run && npm run build
+      - name: Phone app web build (tested at phone size below)
+        run: cd mobile && npm ci && npx expo export -p web
       - run: cd web && npx playwright install --with-deps chromium firefox webkit
-      - name: Playwright (Chromium, Firefox, WebKit)
-        run: cd web && npx playwright test --project=setup --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-safari
+      - name: Playwright (Chromium, Firefox, WebKit, phones, and the phone app)
+        run: cd web && npx playwright test --project=setup --project=chromium --project=firefox --project=webkit --project=mobile --project=mobile-safari --project=phone-app
       - name: Playwright nightly (crash recovery + visual)
         if: github.event_name == 'schedule'
         run: cd web && npx playwright test --project=setup --project=nightly

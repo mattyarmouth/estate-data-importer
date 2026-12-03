@@ -95,7 +95,6 @@ export default function ProjectScreen() {
               const total = f.run?.summary?.total ?? 0;
               return (
                 <Pressable key={f.id} onPress={() => router.push(`/files/${f.id}`)} accessibilityRole="link"
-                  accessibilityLabel={`${f.name}. ${STATUS_TEXT[f.status] ?? f.status}${f.status === "review" && waiting ? `, ${waiting} waiting` : ""}`}
                   style={({ pressed }) => [{ padding: 16, gap: 8 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }, pressed && { backgroundColor: C.lineSoft }]}>
                   <Text style={T.h3} numberOfLines={2}>{f.name}</Text>
                   <Text style={T.small}>{f.rows != null ? `${n(f.rows)} rows · ` : ""}uploaded {new Date(f.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</Text>

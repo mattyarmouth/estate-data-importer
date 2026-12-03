@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, StyleSheet, Text, TextInput, TextStyle, View } from "react-native";
 import type { Context, Option, ValueItem, ValuesPage } from "@/lib/api";
 import { cap, isEdit, n, parseUkDate, ukDate } from "@/shared/format";
 import { itemHeader, suggestion } from "@/shared/review";
@@ -32,7 +32,7 @@ export function ContactDetails({ c, showName = true }: { c: Person; showName?: b
       {showName && <Text style={T.tiny}>Ref {c.reference ?? "–"} · row {n(c.row)}</Text>}
       <View style={{ gap: 6, marginTop: 2 }}>
         {rows.map((f) => (
-          <View key={f.label} style={s.field} accessible accessibilityLabel={`${f.label}: ${f.value ?? "none"}`}>
+          <View key={f.label} style={s.field} accessible role="group" accessibilityLabel={`${f.label}: ${f.value ?? "none"}`}>
             <Text style={s.fieldLabel}>{f.label}</Text>
             <Text style={[s.fieldValue, !f.value && s.none]} numberOfLines={f.label === "Notes" ? 3 : undefined}>{f.value ?? "None"}</Text>
           </View>
@@ -56,7 +56,7 @@ function Comparison({ a, b }: { a: Person; b: Person }) {
       {mine.map((r, i) => {
         const same = !!r.value && !!theirs[i] && r.value.toLowerCase() === theirs[i]!.toLowerCase();
         return (
-          <View key={r.label} style={[s.cmpRow, same && { backgroundColor: "#ecfdf5" }]} accessible
+          <View key={r.label} style={[s.cmpRow, same && { backgroundColor: "#ecfdf5" }]} accessible role="group"
             accessibilityLabel={`${r.label}: this contact ${r.value ?? "none"}, matching contact ${theirs[i] ?? "none"}${same ? ". Same" : ""}`}>
             <View style={s.cmpLabel}>
               <Text style={T.tiny}>{r.label}</Text>
@@ -241,17 +241,20 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
   );
 }
 
+/** Long emails and references wrap instead of running off the screen (phones do this already; browsers need telling). */
+const wrapAnywhere = Platform.select<TextStyle>({ web: { overflowWrap: "anywhere" } as unknown as TextStyle, default: {} });
+
 const s = StyleSheet.create({
   card: { backgroundColor: "#fff", borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, gap: 12 },
-  value: { backgroundColor: C.amberSoft, borderWidth: 1, borderColor: C.amberLine, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
+  value: { ...wrapAnywhere, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: C.amberLine, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
     fontFamily: MONO, fontSize: 15, fontWeight: "600", color: C.text, overflow: "hidden" },
   decided: { alignSelf: "flex-start", backgroundColor: C.green, borderColor: C.greenLine, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   field: { flexDirection: "row", gap: 12 },
   fieldLabel: { width: 64, fontSize: 14, color: C.faint },
-  fieldValue: { flex: 1, fontSize: 14, color: C.text },
+  fieldValue: { flex: 1, fontSize: 14, color: C.text, ...wrapAnywhere },
   none: { color: C.faint, fontStyle: "italic" },
   note: { borderWidth: 1, borderRadius: 10, padding: 10 },
   cmpRow: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingVertical: 6, paddingHorizontal: 8, gap: 8 },
   cmpLabel: { width: 54 },
-  cmpCell: { flex: 1, fontSize: 13, color: C.text },
+  cmpCell: { flex: 1, fontSize: 13, color: C.text, ...wrapAnywhere },
 });

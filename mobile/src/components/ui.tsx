@@ -1,6 +1,6 @@
 import { ReactNode, useState } from "react";
 import {
-  ActivityIndicator, FlatList, KeyboardTypeOptions, Modal, Pressable, RefreshControl, StyleProp, StyleSheet,
+  ActivityIndicator, FlatList, KeyboardTypeOptions, Modal, Platform, Pressable, RefreshControl, StyleProp, StyleSheet,
   Text, TextInput, TextStyle, View, ViewStyle,
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -50,7 +50,7 @@ export function Button({ title, onPress, variant = "primary", disabled, sub, sub
     <Pressable
       onPress={onPress} disabled={disabled} testID={testID}
       accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? (sub ? `${title}, ${sub}` : title)}
-      accessibilityState={{ disabled: !!disabled }}
+      aria-disabled={!!disabled}
       style={({ pressed }) => [
         s.button, small && s.buttonSmall, v.box, full && { alignSelf: "stretch" },
         sub ? { alignItems: "flex-start" } : null,
@@ -120,7 +120,7 @@ export function SplitBar({ parts, total }: { parts: { label: string; value: numb
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 6 }}>
         {parts.map((p) => (
-          <View key={p.label} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessible accessibilityLabel={`${p.label}: ${p.value.toLocaleString("en-GB")}`}>
+          <View key={p.label} style={{ flexDirection: "row", alignItems: "center", gap: 6 }} accessible role="group" accessibilityLabel={`${p.label}: ${p.value.toLocaleString("en-GB")}`}>
             <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: p.color }} />
             <Text style={T.small}>{p.label} <Text style={T.strong}>{p.value.toLocaleString("en-GB")}</Text></Text>
           </View>
@@ -132,7 +132,7 @@ export function SplitBar({ parts, total }: { parts: { label: string; value: numb
 
 export function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "amber" | "green" }) {
   return (
-    <View style={[s.tile, tone === "amber" && { borderColor: C.amberLine }, tone === "green" && { borderColor: C.greenLine }]} accessible accessibilityLabel={`${label}: ${value}${sub ? `. ${sub}` : ""}`}>
+    <View style={[s.tile, tone === "amber" && { borderColor: C.amberLine }, tone === "green" && { borderColor: C.greenLine }]} accessible role="group" accessibilityLabel={`${label}: ${value}${sub ? `. ${sub}` : ""}`}>
       <Text style={T.small}>{label}</Text>
       <Text style={{ fontSize: 24, fontWeight: "700", color: C.text, marginTop: 2 }}>{value}</Text>
       {sub && <Text style={T.tiny}>{sub}</Text>}
@@ -143,7 +143,7 @@ export function Tile({ label, value, sub, tone }: { label: string; value: string
 export function Field({ label, value, onChangeText, secure, keyboardType, placeholder, autoCapitalize = "none", hint, onSubmit, autoFocus, testID, autoComplete }: {
   label: string; value: string; onChangeText: (v: string) => void; secure?: boolean; keyboardType?: KeyboardTypeOptions;
   placeholder?: string; autoCapitalize?: "none" | "words" | "sentences"; hint?: string; onSubmit?: () => void; autoFocus?: boolean; testID?: string;
-  autoComplete?: "email" | "password" | "off" | "url";
+  autoComplete?: "email" | "current-password" | "off" | "url";
 }) {
   const [focus, setFocus] = useState(false);
   return (
@@ -162,7 +162,7 @@ export function Field({ label, value, onChangeText, secure, keyboardType, placeh
 
 export function Radio({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: selected }} accessibilityLabel={label}
+    <Pressable onPress={onPress} accessibilityRole="radio" aria-checked={selected} accessibilityLabel={label}
       style={[s.choice, selected && { borderColor: C.brand, backgroundColor: C.brandLight }]}>
       <View style={[s.radio, selected && { borderColor: C.brand }]}>{selected && <View style={s.radioDot} />}</View>
       <Text style={[T.body, { flex: 1 }]}>{label}</Text>
@@ -172,7 +172,7 @@ export function Radio({ label, selected, onPress }: { label: string; selected: b
 
 export function Checkbox({ label, checked, onChange, hideLabel }: { label: string; checked: boolean; onChange: (v: boolean) => void; hideLabel?: boolean }) {
   return (
-    <Pressable onPress={() => onChange(!checked)} accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={label}
+    <Pressable onPress={() => onChange(!checked)} accessibilityRole="checkbox" aria-checked={checked} accessibilityLabel={label}
       hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
       <View style={[s.box, checked && { backgroundColor: C.brand, borderColor: C.brand }]}>
         {checked && <Text style={{ color: "#fff", fontWeight: "700", fontSize: 13 }}>âœ“</Text>}
@@ -198,7 +198,7 @@ export function Select({ label, value, options, onChange, placeholder = "Chooseâ
       <Sheet open={open} title={label} onClose={() => setOpen(false)}>
         <FlatList data={options} keyExtractor={(o) => o.id} style={{ maxHeight: 480 }}
           renderItem={({ item }) => (
-            <Pressable onPress={() => { onChange(item.id); setOpen(false); }} accessibilityRole="radio" accessibilityState={{ checked: item.id === value }}
+            <Pressable onPress={() => { onChange(item.id); setOpen(false); }} accessibilityRole="radio" aria-checked={item.id === value}
               style={({ pressed }) => [s.option, pressed && { backgroundColor: C.lineSoft }]}>
               <Text style={[T.body, item.id === value && { fontWeight: "600", color: C.brandDark }]}>{item.label}</Text>
               {item.id === value && <Text style={{ color: C.brand, fontWeight: "700" }}>âœ“</Text>}
@@ -210,10 +210,13 @@ export function Select({ label, value, options, onChange, placeholder = "Chooseâ
 }
 
 /** A panel that slides up from the bottom of the screen. */
+/** Names the dialog for screen readers in the web build (phones announce the sheet's heading instead). */
+const dialogName = (title: string) => (Platform.OS === "web" ? { "aria-label": title } : {});
+
 export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Close" />
+    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} {...dialogName(title)}>
+      <Pressable style={s.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       <SafeAreaView edges={["bottom"]} style={s.sheet}>
         <View style={s.sheetHead}>
           <Text style={[T.h3, { flex: 1 }]} accessibilityRole="header">{title}</Text>

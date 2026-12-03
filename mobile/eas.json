@@ -17,6 +17,14 @@
     },
     "production": {
       "autoIncrement": true
+    },
+    "e2e": {
+      "extends": "preview",
+      "autoIncrement": false,
+      "android": {
+        "buildType": "apk"
+      },
+      "environment": "preview"
     }
   },
   "submit": {

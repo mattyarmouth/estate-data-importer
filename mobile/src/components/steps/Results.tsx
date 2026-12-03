@@ -18,7 +18,7 @@ function Bars({ items }: { items: { text: string; count: number }[] }) {
   return (
     <View style={{ gap: 10 }}>
       {items.map((i) => (
-        <View key={i.text} style={{ gap: 4 }} accessible accessibilityLabel={`${i.text}: ${n(i.count)}`}>
+        <View key={i.text} style={{ gap: 4 }} accessible role="group" accessibilityLabel={`${i.text}: ${n(i.count)}`}>
           <Text style={T.small}>{i.text}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <View style={{ height: 8, borderRadius: 4, backgroundColor: C.series, width: `${Math.max(2, (i.count / max) * 80)}%` }} />

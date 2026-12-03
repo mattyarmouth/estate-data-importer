@@ -154,7 +154,7 @@ function GroupRow({ g, first, open, onToggle, onReview, aiUndone }: { g: AiGroup
   const line = (o: Record<string, number>) => Object.entries(o).map(([k, v]) => `${k} (${n(v)})`).join(", ");
   return (
     <View style={!first && { borderTopWidth: 1, borderTopColor: C.line }}>
-      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}
+      <Pressable onPress={onToggle} accessibilityRole="button" aria-expanded={open}
         style={({ pressed }) => [{ padding: 12, gap: 4, minHeight: 44 }, pressed && { backgroundColor: C.lineSoft }]}>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <Text style={[T.body, { flex: 1, color: C.text, fontWeight: "500" }]}>{g.title}</Text>

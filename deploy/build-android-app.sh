@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Android phone app in Expo's cloud (EAS Build) and puts it on the website's "Phone app" page.
 # Run on the server from /opt/importer:  bash deploy/build-android-app.sh
+# If a build finished but wasn't published (e.g. the console closed while waiting), publish it without
+# building again:                          bash deploy/build-android-app.sh --publish-latest
 # Needs the Expo account that owns the project in mobile/app.json (extra.eas.projectId):
 # create an access token at https://expo.dev/settings/access-tokens.
 # The first build asks to create the app's signing key – answer Yes. Expo keeps it safe for later builds.
@@ -17,14 +19,22 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 cp -r mobile "$WORK/app"
 
-echo "Building version $VERSION in Expo's cloud – this usually takes 10 to 20 minutes…"
-docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -v "$WORK/app:/app" -w /app node:22 bash -c '
+if [ "${1:-}" = "--publish-latest" ]; then
+  echo "Fetching the latest finished Android build from Expo…"
+  BUILD='true'
+else
+  echo "Building version $VERSION in Expo's cloud – 10 to 20 minutes, plus any wait in Expo's free queue…"
+  BUILD='npx -y eas-cli@latest build --platform android --profile preview --wait'
+fi
+docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -e BUILD="$BUILD" -v "$WORK/app:/app" -w /app node:22 bash -c '
   set -e
   npm ci --no-audit --no-fund --loglevel=error
-  npx -y eas-cli@latest build --platform android --profile preview --wait
+  eval "$BUILD"
   npx -y eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive > /app/latest-build.json'
 
-URL=$(python3 -c "import json; print(json.load(open('$WORK/app/latest-build.json'))[0]['artifacts']['buildUrl'])")
+URL=$(python3 -c "import json; b=json.load(open('$WORK/app/latest-build.json')); print(b[0]['artifacts']['buildUrl'] if b else '')")
+if [ -z "$URL" ]; then echo "There's no finished Android build on Expo yet – check expo.dev and try again once it's done."; exit 1; fi
+VERSION=$(python3 -c "import json; b=json.load(open('$WORK/app/latest-build.json'))[0]; print(b.get('appVersion') or '$VERSION')")
 mkdir -p "$WORK/out"
 curl -fsSL "$URL" -o "$WORK/out/data-importer.apk"
 printf '{"version": "%s", "built_at": "%s"}\n' "$VERSION" "$(date -u +%FT%TZ)" > "$WORK/out/android.json"

@@ -8,6 +8,11 @@ import QuestionsStep from "../components/QuestionsStep";
 import ReviewStep from "../components/ReviewStep";
 import ResultsStep from "../components/ResultsStep";
 
+const IS_ANDROID = /android/i.test(navigator.userAgent);
+/** Opens the phone app at this screen on Android; if it isn't installed, the browser goes to the download page instead. */
+const appLink = (path: string) =>
+  `intent://${path}#Intent;scheme=dataimporter;package=uk.co.dataimporter.app;S.browser_fallback_url=${encodeURIComponent(`${window.location.origin}/phone-app`)};end`;
+
 const BUSY = ["checking", "processing", "exporting"];
 
 export default function FilePage() {
@@ -32,6 +37,11 @@ export default function FilePage() {
     <div>
       <Link to={`/projects/${f.project_id}`} className="-my-2 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 hover:underline sm:my-0 sm:min-h-0">← {f.project_name}</Link>
       <h1 className="mb-4 mt-1 text-xl font-bold [overflow-wrap:anywhere] sm:text-2xl">{f.name}</h1>
+      {IS_ANDROID && (
+        <a href={appLink(`files/${f.id}`)} className="mb-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand-700 underline">
+          Open this file in the phone app
+        </a>
+      )}
       {status !== "failed" && <Steps current={stepIndex(status)} />}
       {f.warnings.length > 0 && ["mapping", "questions"].includes(status) && (
         <div className="mb-6"><Alert kind="warning" title="Things we noticed about this file">

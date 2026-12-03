@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ErrorBoundaryProps, Stack } from "expo-router";
+import * as Linking from "expo-linking";
+import { ErrorBoundaryProps, Href, Stack, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Observe, ObserveRoot } from "expo-observe";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -10,6 +11,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { connectQueriesToDevice } from "@/lib/lifecycle";
 import { clearDownloads } from "@/lib/download";
 import { LockProvider } from "@/lib/lock";
+import { screenFor } from "@/lib/deepLink";
 import { Button, C, Loading, T } from "@/components/ui";
 
 // Startup and per-screen timings, and crashes, go to the Expo project's Observe dashboard. No customer data:
@@ -18,8 +20,26 @@ Observe.configure({ integrations: { "expo-router": true } });
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 5_000 } } });
 
+/** A link to a file or project that arrives before sign-in is opened once signed in, instead of being lost. */
+function useOpenLinkAfterSignIn(signedIn: boolean) {
+  const url = Linking.useLinkingURL();
+  const router = useRouter();
+  const pending = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signedIn) pending.current = screenFor(url) ?? pending.current;
+  }, [url, signedIn]);
+  useEffect(() => {
+    if (!signedIn || !pending.current) return;
+    const to = pending.current as Href;
+    pending.current = null;
+    const t = setTimeout(() => router.push(to), 0);   // once the signed-in screens exist
+    return () => clearTimeout(t);
+  }, [signedIn, router]);
+}
+
 function Navigator() {
   const { ready, signedIn } = useAuth();
+  useOpenLinkAfterSignIn(signedIn);
   if (!ready) return <Loading label="Starting…" />;
   return (
     <Stack screenOptions={{

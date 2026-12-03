@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, FileInfo } from "@/lib/api";
 import { BUSY, n } from "@/shared/format";
-import { Alert, Button, C, Card, Loading, ProgressBar, Screen, T } from "@/components/ui";
+import { Alert, Button, C, Card, Loading, ProgressBar, Screen, Skeleton, T } from "@/components/ui";
 import Mapping from "@/components/steps/Mapping";
 import Questions from "@/components/steps/Questions";
 import Results from "@/components/steps/Results";
@@ -39,7 +39,7 @@ export default function FileScreen() {
   });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["file", id] }); qc.invalidateQueries({ queryKey: ["project"] }); };
 
-  if (file.isLoading) return <Loading />;
+  if (file.isLoading) return <Screen><Skeleton rows={2} label="Loading the file" /></Screen>;
   if (!file.data) return <Screen><ErrorView error={file.error} fallback="We couldn't find that file." onRetry={() => file.refetch()} /></Screen>;
   const f = file.data;
   let status = f.status;

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, Project } from "@/lib/api";
 import { BUSY, longDate, n, STATUS_TEXT } from "@/shared/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
-import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, Row, Screen, T } from "@/components/ui";
+import { Alert, Button, C, Card, Confirm, Pill, ProgressBar, Row, Screen, Skeleton, T } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 
 const tone = (status: string) => (status === "failed" ? "red" : status === "done" ? "green" : ["review", "mapping", "questions"].includes(status) ? "amber" : "grey");
@@ -49,7 +49,7 @@ export default function ProjectScreen() {
     } catch (e) { setError(errorText(e)); }
   };
 
-  if (project.isLoading) return <Loading />;
+  if (project.isLoading) return <Screen><Skeleton rows={3} label="Loading the project" /></Screen>;
   if (!project.data) return <Screen><ErrorView error={project.error} fallback="We couldn't find that project." onRetry={() => project.refetch()} /></Screen>;
   const p = project.data;
   return (

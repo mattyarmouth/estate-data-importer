@@ -6,3 +6,7 @@ jest.mock("expo-observe", () => ({
   ObserveInteractiveMarker: () => null,
   useObserve: () => ({ markInteractive: jest.fn() }),
 }));
+jest.mock("expo-haptics", () => ({
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  NotificationFeedbackType: { Success: "success", Error: "error" },
+}));

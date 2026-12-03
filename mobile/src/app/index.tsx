@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, errorText, ProjectSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { n } from "@/shared/format";
-import { Alert, Button, C, Card, Field, Loading, Screen, Sheet, T, Tile } from "@/components/ui";
+import { Alert, Button, C, Card, Field, Screen, Sheet, Skeleton, T, Tile } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 import { useLock } from "@/lib/lock";
 import { ObserveInteractiveMarker } from "expo-observe";
@@ -45,7 +45,7 @@ export default function Projects() {
           <Text style={{ color: C.brandDark, fontWeight: "600" }}>Sign out</Text>
         </Pressable>
       ) }} />
-      {projects.isLoading && <Loading />}
+      {projects.isLoading && <Skeleton tiles={4} rows={4} label="Loading your onboardings" />}
       {projects.isError && <ErrorView error={projects.error} fallback="We couldn't load your projects." onRetry={() => projects.refetch()} />}
       {projects.data && <ObserveInteractiveMarker />}
       {projects.data && (

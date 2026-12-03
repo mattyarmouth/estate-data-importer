@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { AiStatus, api, errorText, IssueGroup, Review } from "@/lib/api";
 import { n, plural } from "@/shared/format";
-import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, SplitBar, T, Tile } from "../ui";
+import { Alert, Button, C, Card, Confirm, Pill, ProgressBar, Skeleton, SplitBar, T, Tile } from "../ui";
 import { AiPanel } from "./AiPanel";
 import { OfflineBanner } from "../OfflineBanner";
 import { IssueCard } from "./IssueCard";
@@ -73,7 +73,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   const [confirmExport, setConfirmExport] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  if (review.isLoading) return <Loading />;
+  if (review.isLoading) return <View style={{ padding: 16 }}><Skeleton tiles={4} rows={3} label="Loading the review" /></View>;
   if (!review.data) return <View style={{ padding: 16 }}><ErrorView error={review.error} fallback="We couldn't load the review." onRetry={() => review.refetch()} /></View>;
   const r = review.data, h = r.health;
   const all = [...r.needs_decision, ...r.for_information];

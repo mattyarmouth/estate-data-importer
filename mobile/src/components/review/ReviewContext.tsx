@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import { Pressable, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
+import { feel } from "@/lib/haptics";
 import { Confirm } from "../ui";
 
 export type Result = { ok: true; message: string } | { ok: false; error: string };
@@ -43,10 +44,12 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
         const r = await api<{ message: string; group_id?: string }>(path, { method: "POST", body: b });
         await refresh();
         show({ message: r.message, groupId: r.group_id });
+        feel.saved();
         return { ok: true, message: r.message };
       } catch (e) {
         const ask = e instanceof ApiError && e.status === 409 ? (e.detail as { needs_confirmation?: boolean; message?: string } | null) : null;
         if (ask?.needs_confirmation && !b.confirm) return { confirm: ask.message ?? "" };
+        feel.failed();
         return { ok: false, error: e instanceof ApiError ? e.message : "That didn't work. Please try again." };
       }
     };

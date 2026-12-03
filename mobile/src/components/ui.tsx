@@ -91,6 +91,27 @@ export function Pill({ text, tone = "grey" }: { text: string; tone?: "grey" | "a
   return <View style={[s.pill, { backgroundColor: k[0] }]}><Text style={{ fontSize: 12, fontWeight: "600", color: k[1] }}>{text}</Text></View>;
 }
 
+/** The shape of what's coming (tiles, then a list), so the screen doesn't jump when it arrives. */
+export function Skeleton({ tiles = 0, rows = 3, label = "Loading" }: { tiles?: number; rows?: number; label?: string }) {
+  const bar = (w: ViewStyle["width"], h = 12) => <View style={{ width: w, height: h, borderRadius: 6, backgroundColor: C.lineSoft }} />;
+  return (
+    <View style={{ gap: 12 }} accessibilityRole="progressbar" accessibilityLabel={label}>
+      {tiles > 0 && (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+          {Array.from({ length: tiles }, (_, i) => (
+            <View key={i} style={[s.tile, { gap: 10 }]}>{bar("50%", 10)}{bar("35%", 22)}</View>
+          ))}
+        </View>
+      )}
+      <View style={{ backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: C.line }}>
+        {Array.from({ length: rows }, (_, i) => (
+          <View key={i} style={[{ padding: 16, gap: 8 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }]}>{bar("60%", 14)}{bar("40%")}</View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export function Loading({ label }: { label?: string }) {
   return (
     <View style={{ padding: 24, alignItems: "center", gap: 8 }} accessibilityRole="progressbar" accessibilityLabel={label ?? "Loading"}>

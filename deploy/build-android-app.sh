@@ -18,7 +18,7 @@ trap 'rm -rf "$WORK"' EXIT
 cp -r mobile "$WORK/app"
 
 echo "Building version $VERSION in Expo's cloud – this usually takes 10 to 20 minutes…"
-docker run --rm -it -e EXPO_TOKEN -v "$WORK/app:/app" -w /app node:22 bash -c '
+docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -v "$WORK/app:/app" -w /app node:22 bash -c '
   set -e
   npm ci --no-audit --no-fund --loglevel=error
   npx -y eas-cli@latest build --platform android --profile preview --wait

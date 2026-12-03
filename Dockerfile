@@ -13,6 +13,8 @@ COPY backend/requirements.txt backend/requirements.txt
 RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend/ backend/
 COPY config/ config/
+# the sample file the phone app's emulator tests are prepared with (python -m api.scripts.seed_phone_tests)
+COPY sample-data/agency_contacts_export.csv sample-data/
 COPY --from=web /app/web/dist web/dist
 RUN useradd --create-home app && mkdir -p /data && chown app /data
 USER app

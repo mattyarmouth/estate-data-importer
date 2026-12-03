@@ -133,7 +133,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
               shadowColor: C.shadow, shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 }}>
             <Text style={{ color: C.toastText, flex: 1, paddingVertical: 8, fontSize: 14 }}><Text style={{ color: toast.failed ? C.toastBad : C.toastGood }} aria-hidden>{toast.failed ? "! " : "✓ "}</Text>{toast.message}</Text>
             {toast.groupId && (
-              <Pressable onPress={() => undo(toast.groupId!)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
+              <Pressable onPress={() => undo(toast.groupId!)} accessibilityRole="button" testID="toast-undo" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
                 <Text style={{ color: C.toastAction, fontWeight: "700" }}>Undo</Text>
               </Pressable>
             )}

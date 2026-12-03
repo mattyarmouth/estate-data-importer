@@ -57,7 +57,9 @@ edit the originals, then `node ../scripts/sync-shared.mjs`). See `../shared/READ
 | The real app on Android emulators (normal and 200% text size) and an iPhone simulator: sign in, wrong password, the new-project form, going offline and back | `.maestro/` + `.eas/workflows/emulator-tests.yml` | Expo's cloud, once GitHub is linked to the Expo project |
 
 The emulator flows sign in with a test account set as EAS environment variables `MAESTRO_EMAIL` and
-`MAESTRO_PASSWORD` (environment "preview"); they only read, never change customer data.
+`MAESTRO_PASSWORD` (environment "preview"). One flow makes and undoes a decision, in a test project made once with
+`docker compose exec -e SEED_PASSWORD api python -m api.scripts.seed_phone_tests <test login email>`;
+the others only read. None of them touch customer projects.
 
 ## How it signs in
 

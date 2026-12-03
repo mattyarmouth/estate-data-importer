@@ -8,6 +8,8 @@ services:
     environment:
       IMPORTER_ALLOW_TEST_PHONE_RANGES: ${TEST_MODE:-0}
       MAX_UPLOAD_BYTES: "209715200"
+      # Only Caddy can reach the app here, and Caddy overwrites any X-Forwarded-For a visitor sends.
+      TRUSTED_PROXIES: "*"
   worker:
     environment:
       IMPORTER_ALLOW_TEST_PHONE_RANGES: ${TEST_MODE:-0}

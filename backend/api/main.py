@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from . import settings
 from .db import init_db
@@ -36,8 +37,16 @@ async def security(request: Request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "
         "frame-ancestors 'none'")
-    if request.url.path.startswith("/api/"):
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"  # browsers must always use https here
+    path = request.url.path
+    if path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
+    elif path.startswith("/assets/") and response.status_code == 200:
+        # file names contain a content hash, so a changed file always gets a new name
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    else:
+        response.headers["Cache-Control"] = "no-cache"  # the page itself: always check for a new version
     return response
 
 
@@ -53,6 +62,8 @@ async def unhandled(request: Request, exc: Exception):
 
 
 app.include_router(router)
+# Added last so it runs first: use the visitor's real IP (and https scheme) as passed on by the proxy in front.
+app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=settings.TRUSTED_PROXIES)
 
 if settings.STATIC_DIR.exists():
     app.mount("/assets", StaticFiles(directory=settings.STATIC_DIR / "assets"), name="assets")

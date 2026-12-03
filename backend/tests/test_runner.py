@@ -274,3 +274,70 @@ def test_too_long_value_review_and_shorten(tmp_path, monkeypatch):
     m = export_run(tmp_path / "r", d, tmp_path / "o2", "B")
     rows = _read_import(tmp_path / "o2" / "B")
     assert len(rows) == 1 and len(rows[0]["LastName1"]) == 60 and "Full LastName1" in rows[0]["Notes"]
+
+
+def _reference_duplicates(records, max_group=5):
+    """The original in-memory duplicate algorithm, kept here as the specification for the low-memory version."""
+    from collections import Counter
+    from engine.runner import _dup_name_key
+    email_n, phone_n, first, out = Counter(), Counter(), [], []
+    for r in records:
+        nk = _dup_name_key(r)
+        ems = tuple(e.casefold() for e in r.get("emails") or ())
+        phs = tuple((p["e164"], nk) for p in r.get("phones") or ()) if nk else ()
+        first.append((r["row"], r.get("legacy_id"), ems, phs))
+        email_n.update(ems)
+        phone_n.update(phs)
+    seen_e, seen_p, ids = {}, {}, {}
+    for row, lid, ems, phs in first:
+        hit = None
+        for e in ems:
+            if 1 < email_n[e] <= max_group:
+                if e in seen_e:
+                    hit = ("email", e, seen_e[e]); break
+                seen_e[e] = (row, lid)
+        if not hit:
+            for p in phs:
+                if 1 < phone_n[p] <= max_group:
+                    if p in seen_p:
+                        hit = ("phone", p[0], seen_p[p]); break
+                    seen_p[p] = (row, lid)
+        if hit:
+            out.append((row, "DUPLICATE_POSSIBLE", hit[0], hit[1], hit[2][0], hit[2][1]))
+        if lid and not lid.startswith("ROW-"):
+            if lid in ids:
+                out.append((row, "LEGACY_ID_DUPLICATE", "legacy_id", lid, ids[lid], None))
+            else:
+                ids[lid] = row
+    return out
+
+
+def test_low_memory_duplicate_check_matches_the_original_algorithm(tmp_path):
+    import json
+    import random
+    from engine.runner import _chunk_path, _duplicates_pass, load_duplicate_issues
+    rnd = random.Random(3)
+    surnames = ["Smith", "Jones", "Taylor", "Brown", "Patel", None]
+    records = []
+    for row in range(1, 3001):
+        r = {"row": row, "legacy_id": rnd.choice([f"C{rnd.randint(1, 2500)}", f"ROW-{row}", None]),
+             "emails": [rnd.choice([f"p{rnd.randint(1, 1800)}@ex.co.uk", f"P{rnd.randint(1, 50)}@EX.co.uk",
+                                    "office@agency.co.uk"]) for _ in range(rnd.randint(0, 2))],
+             "phones": [{"e164": f"+447700900{rnd.randint(0, 999):03d}"} for _ in range(rnd.randint(0, 2))],
+             "people": [{"last_name": rnd.choice(surnames)}] if rnd.random() < 0.9 else [],
+             "organisation_name": rnd.choice([None, "Acme Lettings"])}
+        records.append(r)
+    (tmp_path / "chunks").mkdir()
+    for n in range(3):
+        with open(_chunk_path(tmp_path, n + 1), "w", encoding="utf-8") as f:
+            for r in records[n * 1000:(n + 1) * 1000]:
+                f.write(json.dumps(r) + "\n")
+    count = _duplicates_pass(tmp_path)
+    got = []
+    for row, issues in sorted(load_duplicate_issues(tmp_path).items()):
+        for i in issues:
+            d = i.get("data", {})
+            got.append((row, i["code"], i["field"], i["raw"], d.get("other_row"), d.get("other_ref")))
+    expected = _reference_duplicates(records)
+    assert count == len(expected) > 100
+    assert sorted(got, key=str) == sorted(expected, key=str)

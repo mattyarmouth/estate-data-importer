@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useId, useState } from "react";
 import { Context, Option, ValueItem, ValuesPage } from "../../api/client";
 import { Button } from "../ui";
 import { useReview } from "./ReviewContext";
@@ -35,7 +35,7 @@ function ValueEditor({ kind, initial, onSave, onCancel, label }: {
   const [value, setValue] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const id = `edit-${Math.random().toString(36).slice(2)}`;
+  const id = useId();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);

@@ -3,6 +3,6 @@
 	encode gzip
 	reverse_proxy api:8000
 	request_body {
-		max_size 200MB
+		max_size 210MB
 	}
 }

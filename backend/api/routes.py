@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 import os
 import uuid
@@ -150,7 +151,16 @@ def get_project(pid: int, db: DBSession = Depends(get_db), user: User = Depends(
     p = _project(db, pid)
     files = [_file_out(db, f) for f in db.scalars(select(File).where(File.project_id == pid).order_by(File.id.desc()))]
     return {"id": p.id, "name": p.name, "source_system": p.source_system, "files": files,
-            "completed": p.completed_at is not None}
+            "completed": p.completed_at is not None, **_retention(p)}
+
+
+def _retention(p: Project) -> dict:
+    """When a finished project's files will be (or were) deleted."""
+    deletes_on = p.completed_at + dt.timedelta(days=settings.RETENTION_DAYS) if p.completed_at else None
+    return {"completed_at": p.completed_at.isoformat() if p.completed_at else None,
+            "deletes_on": deletes_on.date().isoformat() if deletes_on else None,
+            "files_deleted_at": p.files_deleted_at.isoformat() if p.files_deleted_at else None,
+            "retention_days": settings.RETENTION_DAYS}
 
 
 class ProjectPatch(BaseModel):
@@ -160,17 +170,25 @@ class ProjectPatch(BaseModel):
 @router.patch("/projects/{pid}")
 def patch_project(pid: int, body: ProjectPatch, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     p = _project(db, pid)
+    if not body.completed and p.files_deleted_at:
+        raise HTTPException(409, "This project's files have already been deleted, so it can't be reopened. "
+                                 "Start a new project for this customer instead.")
+    if body.completed and p.completed_at:
+        return {"ok": True, **_retention(p)}
     p.completed_at = utcnow() if body.completed else None
     auth.audit(db, user.id, "project.complete" if body.completed else "project.reopen", f"project:{pid}")
     db.commit()
-    return {"ok": True}
+    return {"ok": True, **_retention(p)}
 
 
 # ------------------------------------------------------------------ files
 @router.post("/projects/{pid}/files")
-async def upload_file(pid: int, request: Request, file: UploadFile = UploadField(...),
-                      db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
-    _project(db, pid)
+def upload_file(pid: int, file: UploadFile = UploadField(...),
+                db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    # A plain (not async) route runs in a worker thread, so saving a large file and the database calls
+    # never pause other people's requests.
+    if _project(db, pid).completed_at:
+        raise HTTPException(409, "This project is marked as finished. Reopen it to add files.")
     name = Path(file.filename or "upload").name[:250]
     ext = Path(name).suffix.lower()
     if ext not in settings.ALLOWED_EXTENSIONS:
@@ -183,13 +201,14 @@ async def upload_file(pid: int, request: Request, file: UploadFile = UploadField
     dest = d / f"original{ext}"
     h, size = hashlib.sha256(), 0
     with open(dest, "wb") as out:
-        while chunk := await file.read(1 << 20):
+        while chunk := file.file.read(1 << 20):
             size += len(chunk)
             if size > settings.MAX_UPLOAD_BYTES:
                 out.close()
                 dest.unlink(missing_ok=True)
                 db.rollback()
-                raise HTTPException(413, "This file is too large.")
+                raise HTTPException(413, f"This file is over {settings.MAX_UPLOAD_BYTES // 1024 ** 2} MB, which is more than the importer "
+                                         "accepts. Ask the customer to export it in parts (for example, by year).")
             h.update(chunk)
             out.write(chunk)
     os.chmod(dest, 0o440)  # originals are read-only
@@ -425,7 +444,12 @@ def decide(rid: int, body: DecisionIn, db: DBSession = Depends(get_db), user: Us
         choices = [(fp, body.action, value) for fp in fps]
     if not choices:
         raise HTTPException(422, "There's nothing left to decide here.")
-    return _save_decisions(db, f, rid, body.code, choices, counts, user, body.confirm)
+    # A double-click or a second tab can send the same decision twice: don't record it again, or "Undo"
+    # would appear to do nothing (the identical earlier decision would still apply).
+    fresh = [(fp, a, v) for fp, a, v in choices if existing.get((body.code, fp)) != {"action": a, "value": v}]
+    if not fresh:
+        return {"group_id": None, "records": 0, "message": "That was already decided."}
+    return _save_decisions(db, f, rid, body.code, fresh, counts, user, body.confirm)
 
 
 class ApplyRecommendationsIn(BaseModel):
@@ -584,6 +608,9 @@ def download(eid: int, name: str, db: DBSession = Depends(get_db), user: User = 
     if not exp or exp.status != "done" or name not in (exp.manifest or {}).get("files", {}):
         raise HTTPException(404, "That file isn't available.")
     path = services.export_root(exp.run_id) / exp.batch_id / name
+    if not path.exists():
+        raise HTTPException(410, "These files were deleted because the project was finished. "
+                                 "Upload the customer's file again in a new project if you need them.")
     auth.audit(db, user.id, "export.download", f"export:{eid}", file=name)
     db.commit()
     media = "text/html" if name.endswith(".html") else "text/csv"

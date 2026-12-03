@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from ..cache import CACHE_ENTRIES
+
 from ..config import name_lists
 
 RULE_RECASE = "NAME.RECASE@1"
@@ -238,7 +240,7 @@ def _addressee_person(p: dict) -> str:
     return " ".join(x for x in parts if x)
 
 
-@lru_cache(maxsize=300_000)
+@lru_cache(maxsize=CACHE_ENTRIES)
 def parse_full_name(raw: str, order: str = "first_first") -> dict:
     """Parse a full-name string. `order` is the file convention: first_first | last_first.
     Returns a dict: contact_type, people, organisation_name, addressee, salutation, changes, issues.

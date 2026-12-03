@@ -20,7 +20,7 @@ from sqlalchemy import select
 from engine import config
 from engine.profile import file_questions, profile_file
 from engine.readers import FileProblem
-from engine.runner import ErrorBudgetExceeded, export_run, process_file
+from engine.runner import ErrorBudgetExceeded, clear_rule_caches, export_run, process_file
 
 from . import jobs, services
 from .db import SessionLocal, init_db, utcnow
@@ -175,6 +175,7 @@ def run_one(worker_id: str) -> bool:
                 db.commit()
         finally:
             hb.stop.set()
+            clear_rule_caches()  # the worker lives on between jobs; don't hold one file's values in memory
         return True
 
 
@@ -186,9 +187,26 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     log.info("worker %s started", worker_id)
+    next_cleanup = 0.0
     while not stop.is_set():
+        if time.monotonic() >= next_cleanup:
+            next_cleanup = time.monotonic() + CLEANUP_EVERY_SECONDS
+            run_cleanup()
         if not run_one(worker_id):
             stop.wait(float(os.environ.get("WORKER_POLL_SECONDS", "1")))
+
+
+CLEANUP_EVERY_SECONDS = 3600
+
+
+def run_cleanup():
+    """Delete finished projects' files once they pass the retention period. Never stops the worker."""
+    from api.scripts.cleanup import delete_expired
+    try:
+        with SessionLocal() as db:
+            delete_expired(db)
+    except Exception:  # noqa: BLE001 - clean-up must never take the worker down; it retries next hour
+        log.exception("clean-up failed; will try again in an hour")
 
 
 if __name__ == "__main__":

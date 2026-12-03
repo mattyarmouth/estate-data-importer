@@ -18,4 +18,4 @@ RUN useradd --create-home app && mkdir -p /data && chown app /data
 USER app
 WORKDIR /app/backend
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+CMD ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

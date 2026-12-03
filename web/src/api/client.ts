@@ -43,7 +43,10 @@ export type FileInfo = {
   size_bytes: number; created_at: string; warnings: string[]; recipe_name: string | null; project_id: number;
   project_name?: string; run: RunInfo | null; export: { id: number; status: string; error: string | null } | null;
 };
-export type Project = { id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean };
+export type Project = {
+  id: number; name: string; source_system: string | null; files: FileInfo[]; completed: boolean;
+  completed_at: string | null; deletes_on: string | null; files_deleted_at: string | null; retention_days: number;
+};
 export type ProjectSummary = { id: number; name: string; source_system: string | null; files: number; files_done: number; contacts: number; light: string; created_at: string; completed: boolean };
 export type Option = { id: string; label: string; default: boolean };
 export type Advice = { action: string; label: string; reason: string; value: string | null; apply_ready: boolean };

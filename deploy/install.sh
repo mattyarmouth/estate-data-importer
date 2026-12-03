@@ -15,8 +15,8 @@ ENV
 fi
 docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml up -d --build --remove-orphans
 docker image prune -f >/dev/null
-# daily clean-up of finished projects' files
-echo "17 3 * * * root cd $(pwd) && docker compose exec -T api python -m api.scripts.cleanup >> /var/log/importer-cleanup.log 2>&1" > /etc/cron.d/importer-cleanup
+# file clean-up now runs inside the worker every hour (older installs had a cron job for it)
+rm -f /etc/cron.d/importer-cleanup
 . ./.env
 echo "Importer is starting at https://${SITE_ADDRESS}"
 echo "Create a login with: bash deploy/create-login.sh you@yourcompany.co.uk"

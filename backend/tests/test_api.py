@@ -12,6 +12,7 @@ os.environ["DATABASE_URL"] = os.environ.get("DATABASE_URL_TEST",
 os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="importer-test-")
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["STATIC_DIR"] = "/nonexistent"
+os.environ["TRUSTED_PROXIES"] = "*"  # as on the server, where only Caddy can reach the app
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import select, text  # noqa: E402
@@ -84,6 +85,49 @@ def test_wrong_password_and_rate_limit():
         assert r.status_code == 401 and "don't match" in r.json()["detail"]
     r = c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H)
     assert r.status_code == 429
+
+
+def _login_from(ip: str, email: str, password: str):
+    return TestClient(app).post("/api/auth/login", json={"email": email, "password": password},
+                                headers={**H, "X-Forwarded-For": ip})
+
+
+def test_one_persons_typos_dont_lock_out_everyone():
+    """Behind Caddy every request arrives from the same address. The real visitor IP must be used,
+    so five wrong passwords from one person don't block other people."""
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        if not db.scalar(select(User).where(User.email == "colleague@example.com")):
+            db.add(User(email="colleague@example.com", password_hash=hash_password(PW)))
+        db.commit()
+    for _ in range(5):
+        assert _login_from("203.0.113.10", EMAIL, "wrong password!!").status_code == 401
+    # the person who mistyped is paused...
+    assert _login_from("203.0.113.10", EMAIL, PW).status_code == 429
+    # ...but a colleague elsewhere can still sign in
+    assert _login_from("198.51.100.7", "colleague@example.com", PW).status_code == 200
+    with SessionLocal() as db:
+        ips = set(db.scalars(text("SELECT DISTINCT ip FROM login_attempts")))
+    assert ips == {"203.0.113.10", "198.51.100.7"}
+
+
+def test_account_is_protected_from_guessing_across_many_ips():
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    for i in range(5):
+        assert _login_from(f"203.0.113.{i + 20}", EMAIL, "wrong password!!").status_code == 401
+    assert _login_from("203.0.113.99", EMAIL, PW).status_code == 429
+
+
+def test_one_ip_guessing_many_accounts_is_slowed_down():
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.commit()
+    for i in range(20):
+        _login_from("203.0.113.50", f"nobody{i}@example.com", "wrong password!!")
+    assert _login_from("203.0.113.50", EMAIL, PW).status_code == 429
+    assert _login_from("198.51.100.8", EMAIL, PW).status_code == 200
 
 
 def test_csrf_header_required(client):
@@ -399,3 +443,87 @@ def test_review_workflow_advice_fixes_and_bring_back(client):
     assert any(r["Email"] == "jo.bloggs@hotmail.com" for r in rows)         # typo corrected
     taylor = next(r for r in rows if r["LastName1"] == "Taylor" and r["FirstName1"] == "Grace")
     assert taylor
+
+
+# ------------------------------------------------------------------ finishing projects & data retention
+def test_finished_projects_files_are_deleted_after_the_retention_period(client):
+    from api.scripts.cleanup import delete_expired
+    pid = new_project(client, "Finished customer")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    eid = client.post(f"/api/runs/{rid}/exports", headers=H).json()["id"]
+    work()
+    files = client.get(f"/api/runs/{rid}/results").json()["export"]["files"]
+    url = f"/api/exports/{eid}/download/{files[0]['name']}"
+    assert client.get(url).status_code == 200
+
+    r = client.patch(f"/api/projects/{pid}", json={"completed": True}, headers=H).json()
+    assert r["deletes_on"] and r["retention_days"] == 30
+    p = client.get(f"/api/projects/{pid}").json()
+    assert p["completed"] and p["files_deleted_at"] is None
+    # no new files once finished
+    with open(SAMPLE_CONTACTS, "rb") as f:
+        blocked = client.post(f"/api/projects/{pid}/files", files={"file": ("x.csv", f, "text/csv")}, headers=H)
+    assert blocked.status_code == 409 and "Reopen" in blocked.json()["detail"]
+
+    with SessionLocal() as db:
+        assert pid not in delete_expired(db)                                   # not yet due
+        assert pid in delete_expired(db, now=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=31))
+    assert not services.upload_dir(fid).exists() and not services.run_dir(rid).exists()
+    assert client.get(f"/api/projects/{pid}").json()["files_deleted_at"]
+    gone = client.get(url)
+    assert gone.status_code == 410 and "deleted" in gone.json()["detail"]
+    reopen = client.patch(f"/api/projects/{pid}", json={"completed": False}, headers=H)
+    assert reopen.status_code == 409
+
+
+def test_finished_project_can_be_reopened_before_deletion(client):
+    pid = new_project(client, "Changed their mind")
+    client.patch(f"/api/projects/{pid}", json={"completed": True}, headers=H)
+    assert client.patch(f"/api/projects/{pid}", json={"completed": False}, headers=H).status_code == 200
+    p = client.get(f"/api/projects/{pid}").json()
+    assert not p["completed"] and p["deletes_on"] is None
+
+
+def test_worker_cleanup_never_crashes_the_worker(monkeypatch):
+    import api.scripts.cleanup as cleanup
+    monkeypatch.setattr(cleanup, "delete_expired", lambda db: 1 / 0)
+    worker.run_cleanup()  # logs and carries on
+
+
+# ------------------------------------------------------------------ audit follow-ups
+def test_https_responses_tell_browsers_to_stay_on_https(client):
+    r = client.get("/api/projects", headers={"X-Forwarded-Proto": "https", "X-Forwarded-For": "203.0.113.5"})
+    assert r.headers["strict-transport-security"].startswith("max-age=")
+    assert "strict-transport-security" not in client.get("/api/projects").headers  # plain http (local dev)
+    assert r.headers["cache-control"] == "no-store"
+
+
+def test_same_decision_sent_twice_is_recorded_once(client):
+    pid = new_project(client, "Double clicker")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    fp = client.get(f"/api/runs/{rid}/issues/NAME_JUNK?status=undecided").json()["items"][0]["fingerprint"]
+    body = {"code": "NAME_JUNK", "action": "exclude", "fingerprints": [fp]}
+    first = client.post(f"/api/runs/{rid}/decisions", json=body, headers=H).json()
+    second = client.post(f"/api/runs/{rid}/decisions", json=body, headers=H).json()
+    assert first["group_id"] and second["group_id"] is None and "already decided" in second["message"]
+    # so a single Undo really brings it back
+    client.post(f"/api/decision-groups/{first['group_id']}/undo", headers=H)
+    items = client.get(f"/api/runs/{rid}/issues/NAME_JUNK?status=undecided").json()["items"]
+    assert fp in {i["fingerprint"] for i in items}
+
+
+def test_search_treats_percent_and_underscore_literally(client):
+    pid = new_project(client, "Wildcards")
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    client.post(f"/api/files/{fid}/runs", headers=H)
+    work()
+    assert client.get(f"/api/projects/{pid}/explain", params={"q": "%%"}).json() == []
+    assert client.get(f"/api/projects/{pid}/explain", params={"q": "__"}).json() == []
+    assert client.get(f"/api/projects/{pid}/explain", params={"q": "Taylor Grace"}).json()

@@ -5,6 +5,8 @@ import datetime as dt
 import re
 from functools import lru_cache
 
+from ..cache import CACHE_ENTRIES
+
 RULE_EXCEL = "DATE.EXCEL_NUMBER@1"
 RULE_ISO = "DATE.ISO@1"
 
@@ -44,7 +46,7 @@ def date_order_evidence(raw: str) -> str | None:
     return None
 
 
-@lru_cache(maxsize=100_000)
+@lru_cache(maxsize=CACHE_ENTRIES)
 def parse_date(raw: str, order: str = "dmy", placeholders: tuple = ()) -> tuple:
     """Returns (iso_date | None, changes, problem_code | None)."""
     s = (raw or "").strip()

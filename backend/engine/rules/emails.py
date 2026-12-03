@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from ..cache import CACHE_ENTRIES
+
 RULE_SPLIT = "EMAIL.SPLIT@1"
 RULE_LOWER = "EMAIL.LOWERCASE_DOMAIN@1"
 
@@ -23,7 +25,7 @@ TYPOS = {
 }
 
 
-@lru_cache(maxsize=200_000)
+@lru_cache(maxsize=CACHE_ENTRIES)
 def parse_email_cell(raw: str) -> tuple:
     """Returns (valid_emails, changes, problems, typo_suggestions)
     problems: tuple of raw invalid parts; typo_suggestions: tuple of (email, suggested)."""

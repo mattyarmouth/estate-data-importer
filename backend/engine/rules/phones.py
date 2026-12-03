@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from ..cache import CACHE_ENTRIES
+
 import phonenumbers
 from phonenumbers import PhoneNumberFormat, PhoneNumberType
 
@@ -24,7 +26,7 @@ _TYPE = {PhoneNumberType.MOBILE: "mobile", PhoneNumberType.FIXED_LINE: "landline
          PhoneNumberType.FIXED_LINE_OR_MOBILE: "landline"}
 
 
-@lru_cache(maxsize=200_000)
+@lru_cache(maxsize=CACHE_ENTRIES)
 def parse_phone_cell(raw: str, allow_test_ranges: bool = False) -> tuple:
     """Returns (numbers, changes, problems).
     numbers: tuple of (e164, national, type); problems: tuple of (code, raw_part)."""

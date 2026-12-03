@@ -265,3 +265,21 @@ test("review all: search, select several and act on them together", async ({ pag
   await dlg.getByRole("tab", { name: "Decided" }).click();
   await expect(dlg.getByText("✓ Decided: Leave out")).toHaveCount(2);
 });
+
+test("finishing a project: confirm, files scheduled for deletion, no more uploads, reopen", async ({ page }) => {
+  const name = await newProject(page, "Finishing customer");
+  await page.getByRole("button", { name: "Mark as finished" }).click();
+  const dialog = page.getByRole("dialog", { name: "Mark this project as finished?" });
+  await expect(dialog).toContainText("deleted after 30 days");
+  await checkScreen(page);
+  await dialog.getByRole("button", { name: "Mark as finished" }).click();
+  await expect(page.getByText("This project is finished")).toBeVisible();
+  await expect(page.getByText(/will be deleted on/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Upload a contacts file" })).toBeHidden();
+  await checkScreen(page);
+  await page.getByRole("link", { name: "← All projects" }).click();
+  await expect(page.getByRole("link", { name: new RegExp(name) })).toContainText("Finished");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  await page.getByRole("button", { name: "Reopen this project" }).click();
+  await expect(page.getByRole("heading", { name: "Upload a contacts file" })).toBeVisible();
+});

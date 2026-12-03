@@ -33,11 +33,15 @@ def audit(db: DBSession, user_id, action: str, target: str | None = None, **deta
 
 
 def too_many_attempts(db: DBSession, email: str, ip: str) -> bool:
+    """Pause sign-in after too many wrong passwords for one account (from anywhere), or from one address
+    (across any accounts). Counted separately so one person's typos never block their colleagues."""
     since = utcnow() - dt.timedelta(minutes=settings.LOGIN_WINDOW_MINUTES)
-    n = db.scalar(select(func.count()).select_from(LoginAttempt).where(
-        LoginAttempt.success.is_(False), LoginAttempt.at >= since,
-        (LoginAttempt.email == email) | (LoginAttempt.ip == ip)))
-    return (n or 0) >= settings.LOGIN_MAX_ATTEMPTS
+    failed = select(func.count()).select_from(LoginAttempt).where(LoginAttempt.success.is_(False), LoginAttempt.at >= since)
+    by_account = db.scalar(failed.where(LoginAttempt.email == email)) or 0
+    if by_account >= settings.LOGIN_MAX_ATTEMPTS:
+        return True
+    by_address = db.scalar(failed.where(LoginAttempt.ip == ip)) or 0
+    return by_address >= settings.LOGIN_MAX_ATTEMPTS_PER_IP
 
 
 def login(db: DBSession, email: str, password: str, ip: str) -> str | None:

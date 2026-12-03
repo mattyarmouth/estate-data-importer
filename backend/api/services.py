@@ -300,11 +300,13 @@ def find_records(run_id: int, query: str, limit: int = 20) -> list[dict]:
           FROM read_json(?, format='newline_delimited',
                columns={{'row':'BIGINT','legacy_id':'VARCHAR','name_raw':'VARCHAR','addressee':'VARCHAR',
                         'status':'VARCHAR','emails':'VARCHAR[]','address':'STRUCT(postcode VARCHAR)'}})
-          WHERE legacy_id ILIKE ? OR name_raw ILIKE ? OR addressee ILIKE ?
-             OR list_contains(list_transform(emails, lambda x: lower(x)), lower(?)) OR address.postcode ILIKE ?
+          WHERE legacy_id ILIKE ? ESCAPE '\\' OR name_raw ILIKE ? ESCAPE '\\' OR addressee ILIKE ? ESCAPE '\\'
+             OR list_contains(list_transform(emails, lambda x: lower(x)), lower(?))
+             OR address.postcode ILIKE ? ESCAPE '\\'
           ORDER BY "row" LIMIT {int(limit)}"""
-        like = f"%{query}%"
-        rows = con.execute(sql, [pattern, like, like, like, query.strip(), query.strip()]).fetchall()
+        literal = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")  # % and _ mean themselves
+        like = f"%{literal}%"
+        rows = con.execute(sql, [pattern, like, like, like, query.strip(), literal.strip()]).fetchall()
     finally:
         con.close()
     return [{"row": r[0], "reference": r[1], "name": r[2] or r[3] or "", "status": r[4]} for r in rows]

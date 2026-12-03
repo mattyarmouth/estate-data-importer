@@ -47,8 +47,8 @@ export default function ProjectsPage() {
       {projects.data && projects.data.length > 0 && (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatTile label="Onboardings" value={projects.data.length} icon={Icon.folder} />
-          <StatTile label="Need you" value={projects.data.filter((p) => p.light === "amber").length} icon={Icon.wait}
-            tone={projects.data.some((p) => p.light === "amber") ? "warning" : undefined} sub="Waiting for review or matching" />
+          <StatTile label="Need you" value={projects.data.filter((p) => p.light === "amber" && !p.completed).length} icon={Icon.wait}
+            tone={projects.data.some((p) => p.light === "amber" && !p.completed) ? "warning" : undefined} sub="Waiting for review or matching" />
           <StatTile label="Files uploaded" value={projects.data.reduce((a, p) => a + p.files, 0)} icon={Icon.file}
             sub={`${projects.data.reduce((a, p) => a + p.files_done, 0).toLocaleString("en-GB")} with import files ready`} />
           <StatTile label="Contacts checked" value={projects.data.reduce((a, p) => a + p.contacts, 0)} icon={Icon.people} />
@@ -82,7 +82,7 @@ export default function ProjectsPage() {
                   <p className="font-semibold text-slate-900">{p.name}</p>
                   <p className="text-sm text-slate-600">{p.source_system ? `${p.source_system} · ` : ""}{p.files} {p.files === 1 ? "file" : "files"}{p.contacts ? ` · ${p.contacts.toLocaleString("en-GB")} contacts` : ""}</p>
                 </div>
-                <Light light={p.light} />
+                {p.completed ? <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-700">Finished</span> : <Light light={p.light} />}
               </Link>
             </li>
           ))}

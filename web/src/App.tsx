@@ -1,14 +1,15 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, setUnauthorisedHandler } from "./api/client";
 import { Spinner } from "./components/ui";
 import FeedbackButton from "./components/FeedbackButton";
 import LoginPage from "./pages/LoginPage";
-import ProjectsPage from "./pages/ProjectsPage";
-import ProjectPage from "./pages/ProjectPage";
-import FilePage from "./pages/FilePage";
-import ExplainPage from "./pages/ExplainPage";
+// Pages load on demand, so the sign-in screen only downloads what it needs.
+const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
+const ProjectPage = lazy(() => import("./pages/ProjectPage"));
+const FilePage = lazy(() => import("./pages/FilePage"));
+const ExplainPage = lazy(() => import("./pages/ExplainPage"));
 
 function Layout({ children, email }: { children: React.ReactNode; email: string }) {
   const qc = useQueryClient();
@@ -60,6 +61,7 @@ export default function App() {
   if (me.isError) return <Navigate to="/login" replace />;
   return (
     <Layout email={me.data!.email}>
+      <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="/" element={<ProjectsPage />} />
         <Route path="/projects/:projectId" element={<ProjectPage />} />
@@ -67,6 +69,7 @@ export default function App() {
         <Route path="/files/:fileId" element={<FilePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
     </Layout>
   );
 }

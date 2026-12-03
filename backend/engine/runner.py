@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import time
+from array import array
 from collections import Counter
 from pathlib import Path
 
@@ -39,6 +40,16 @@ class ErrorBudgetExceeded(Exception):
 
 class Cancelled(Exception):
     pass
+
+
+def _atomic_write_lines(path: Path, lines: list[str]):
+    """Like _atomic_write_text, without first joining everything into one big string (chunks can be ~50 MB)."""
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.writelines(lines)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def _atomic_write_text(path: Path, content: str):
@@ -115,7 +126,7 @@ def process_file(input_path: str | Path, fmt: dict, mapping: dict, file_decision
             return
         chunk_no += 1
         p = _chunk_path(run_dir, chunk_no)
-        _atomic_write_text(p, "".join(buf))
+        _atomic_write_lines(p, buf)
         buf = []
 
     for row in rows:
@@ -150,6 +161,7 @@ def process_file(input_path: str | Path, fmt: dict, mapping: dict, file_decision
             raise Cancelled()
     flush()
 
+    clear_rule_caches()
     dup_count = _duplicates_pass(run_dir)
     summary = _summarise(run_dir, meta, stats, time.time() - started, dup_count)
     _atomic_write_text(summary_path, json.dumps(summary, indent=2))
@@ -193,55 +205,108 @@ def _dup_name_key(r: dict) -> str:
     return (last or r.get("organisation_name") or "").casefold()
 
 
-def _duplicates_pass(run_dir: Path) -> int:
-    """Flag (never merge) likely duplicates: same email, or same phone AND same surname,
-    or the same old-system reference. Values shared by many contacts (office numbers) are ignored."""
-    seen_email, seen_phone, ids = {}, {}, {}
-    email_n, phone_n = Counter(), Counter()
-    first_pass = []
+def clear_rule_caches():
+    """Drop the per-value caches the rules keep for speed. They only help within one file."""
+    from .rules import dates, emails, names, phones
+    for mod in (dates, emails, names, phones):
+        for obj in list(vars(mod).values()):
+            if callable(getattr(obj, "cache_clear", None)):
+                obj.cache_clear()
+
+
+def _chunk_records(run_dir: Path):
     n = 1
     while _chunk_path(run_dir, n).exists():
         with open(_chunk_path(run_dir, n), encoding="utf-8") as f:
             for line in f:
-                r = json.loads(line)
-                nk = _dup_name_key(r)
-                ems = tuple(e.casefold() for e in r.get("emails") or ())
-                phs = tuple((p["e164"], nk) for p in r.get("phones") or ()) if nk else ()
-                first_pass.append((r["row"], r.get("legacy_id"), ems, phs))
-                for e in ems:
-                    email_n[e] += 1
-                for p in phs:
-                    phone_n[p] += 1
+                yield json.loads(line)
         n += 1
-    lines = []
-    for row, lid, ems, phs in first_pass:
-        hit = None
-        for e in ems:
-            if 1 < email_n[e] <= DUP_GROUP_MAX:
-                if e in seen_email:
-                    hit = ("email", e, seen_email[e])
-                    break
-                seen_email[e] = (row, lid)
-        if not hit:
-            for p in phs:
-                if 1 < phone_n[p] <= DUP_GROUP_MAX:
-                    if p in seen_phone:
-                        hit = ("phone", p[0], seen_phone[p])
+
+
+def _dup_keys(r: dict):
+    """Every value two contacts could share: ("e", email), ("p", phone + surname), ("l", old-system reference)."""
+    nk = _dup_name_key(r)
+    for e in r.get("emails") or ():
+        yield "e", e.casefold()
+    if nk:
+        for p in r.get("phones") or ():
+            yield "p", f"{p['e164']}\x1f{nk}"
+    lid = r.get("legacy_id")
+    if lid and not lid.startswith("ROW-"):
+        yield "l", lid
+
+
+def _key_hash(k: str, v: str) -> int:
+    """A compact 64-bit fingerprint of a key, so huge files can be counted in little memory. Only used to find
+    candidates: the real values are compared afterwards, so a (vanishingly rare) clash can't create a warning."""
+    return int.from_bytes(hashlib.blake2b(f"{k}\x1e{v}".encode(), digest_size=8).digest(), "big", signed=True)
+
+
+def _repeated(hashes: array, max_count: int | None) -> set[int]:
+    """Fingerprints that occur at least twice (and at most max_count times, if given). Sorting a compact array
+    keeps memory to a few dozen bytes per value, even for millions of rows."""
+    out: set[int] = set()
+    values = sorted(hashes)
+    i, n = 0, len(values)
+    while i < n:
+        j = i + 1
+        while j < n and values[j] == values[i]:
+            j += 1
+        if j - i > 1 and (max_count is None or j - i <= max_count):
+            out.add(values[i])
+        i = j
+    return out
+
+
+def _duplicates_pass(run_dir: Path) -> int:
+    """Flag (never merge) likely duplicates: same email, or same phone AND same surname,
+    or the same old-system reference. Values shared by many contacts (office numbers) are ignored.
+    Memory stays small on huge files: only 8-byte fingerprints are counted, and only repeated keys are kept."""
+    counts = {"e": array("q"), "p": array("q"), "l": array("q")}
+    for r in _chunk_records(run_dir):
+        for k, v in _dup_keys(r):
+            counts[k].append(_key_hash(k, v))
+    repeated = _repeated(counts["e"], DUP_GROUP_MAX) | _repeated(counts["p"], DUP_GROUP_MAX) | _repeated(counts["l"], None)
+    del counts
+
+    seen: dict[tuple[str, str], tuple] = {}
+    found = 0
+    tmp = run_dir / "duplicates.jsonl.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as out:
+        for r in (_chunk_records(run_dir) if repeated else ()):
+            row, lid = r["row"], r.get("legacy_id")
+            keys = [(k, v) for k, v in _dup_keys(r) if _key_hash(k, v) in repeated]
+            if not keys:
+                continue
+            hit = None
+            for kind in ("e", "p"):  # an email match is reported in preference to a phone match
+                for k, v in keys:
+                    if k != kind:
+                        continue
+                    if (k, v) in seen:
+                        hit = ("email" if k == "e" else "phone", v.split("\x1f")[0], seen[(k, v)])
                         break
-                    seen_phone[p] = (row, lid)
-        if hit:
-            field, value, other = hit
-            lines.append({"row": row, "issue": make_issue("DUPLICATE_POSSIBLE", field, value, other_row=other[0],
-                                                          other_ref=other[1])})
-        if lid and not lid.startswith("ROW-"):
-            if lid in ids:
-                lines.append({"row": row, "issue": make_issue("LEGACY_ID_DUPLICATE", "legacy_id", lid,
-                                                              other_row=ids[lid])})
-            else:
-                ids[lid] = row
-    _atomic_write_text(run_dir / "duplicates.jsonl",
-                       "".join(json.dumps(l, ensure_ascii=False) + "\n" for l in lines))
-    return len(lines)
+                    seen[(k, v)] = (row, lid)
+                if hit:
+                    break
+            if hit:
+                field, value, other = hit
+                out.write(json.dumps({"row": row, "issue": make_issue("DUPLICATE_POSSIBLE", field, value,
+                                                                      other_row=other[0], other_ref=other[1])},
+                                     ensure_ascii=False) + "\n")
+                found += 1
+            if lid and ("l", lid) in keys:
+                if ("l", lid) in seen:
+                    out.write(json.dumps({"row": row, "issue": make_issue("LEGACY_ID_DUPLICATE", "legacy_id", lid,
+                                                                          other_row=seen[("l", lid)])},
+                                         ensure_ascii=False) + "\n")
+                    found += 1
+                else:
+                    seen[("l", lid)] = row
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(tmp, run_dir / "duplicates.jsonl")
+    return found
 
 
 def _summarise(run_dir: Path, meta: dict, stats: dict, seconds: float, dup_count: int) -> dict:

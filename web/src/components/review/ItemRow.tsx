@@ -137,7 +137,8 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const show = (v: string | null) => (kind === "date" ? ukDate(v) : v);
-  const editOpt = options.find((o) => isEdit(o.id));
+  // A value standing for several contacts can't be given a typed name (it would go to all of them).
+  const editOpt = item.shared ? undefined : options.find((o) => isEdit(o.id));
   const choices = options.filter((o) => !isEdit(o.id));
   const labelOf = (id: string) => options.find((o) => o.id === id)?.label ?? id;
   const act = async (action: string, value?: string) => {
@@ -155,7 +156,7 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
   const recIsEdit = !!rec && isEdit(rec.action);
   const recValue = recIsEdit ? rec!.value : null;
   const ai = d ? null : item.ai_note;
-  const aiActs = !!ai?.action && (!isEdit(ai.action) || !!ai.value);
+  const aiActs = !!ai?.action && (!isEdit(ai.action) || (!!ai.value && !item.shared));
   const agree = !!rec && aiActs && ai!.action === rec.action && (ai!.value ?? null) === (recValue ?? null);
   const aiOwn = aiActs && !agree;          // the AI suggests something other than our rules
   const primary = rec ? rec.action : aiActs ? ai!.action : null;
@@ -201,6 +202,13 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
           ) : (
             <div className="border-t border-slate-100 pt-3"><ContactDetails c={ctx} showName={!nameIsValue} /></div>
           ))}
+
+          {item.shared && !d && (
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950 ring-1 ring-amber-200">
+              This value is on {item.records} contacts, so a name can't be typed here – it would be given to all of them.
+              Process the file again (button at the top of the review) to decide each contact separately.
+            </p>
+          )}
 
           {d?.reason && d.source !== "person" && (
             <p className={`rounded-lg px-3 py-2 text-sm ring-1 ${d.source === "ai" ? "bg-violet-50 text-violet-950 ring-violet-200" : "bg-emerald-50 text-emerald-950 ring-emerald-200"}`}>

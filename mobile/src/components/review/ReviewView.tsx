@@ -11,10 +11,10 @@ import { ReviewProvider, useReview } from "./ReviewContext";
 
 type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string };
 
-export default function ReviewView({ runId, onExportStarted, header }: { runId: number; onExportStarted: () => void; header?: React.ReactNode }) {
+export default function ReviewView({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
   return (
     <ReviewProvider runId={runId} toastOffset={96}>
-      <Inner runId={runId} onExportStarted={onExportStarted} header={header} />
+      <Inner runId={runId} fileId={fileId} onExportStarted={onExportStarted} header={header} />
     </ReviewProvider>
   );
 }
@@ -33,7 +33,31 @@ function DoneList({ groups, info }: { groups: IssueGroup[]; info?: boolean }) {
   );
 }
 
-function Inner({ runId, onExportStarted, header }: { runId: number; onExportStarted: () => void; header?: React.ReactNode }) {
+/** Shown when the file was checked with an earlier version of our rules: one tap processes it again. */
+function ProcessAgain({ fileId, onStarted }: { fileId: number; onStarted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setOpen(false); setError(null);
+    try {
+      await api(`/files/${fileId}/runs`, { method: "POST" });
+      onStarted();
+    } catch (e) { setError(errorText(e)); }
+  };
+  return (
+    <Alert kind="warning" title="This file was checked with an earlier version of our rules">
+      <Text style={[T.body, { color: C.amberText }]}>
+        Process it again to use the latest checks – for example, contacts that shared a value like "TBC" each get their own decision. Your decisions so far are kept and applied again.
+      </Text>
+      <Button title="Process this file again" onPress={() => setOpen(true)} full style={{ marginTop: 10 }} />
+      {error && <Text style={{ color: C.redText, marginTop: 6 }} accessibilityRole="alert">{error}</Text>}
+      <Confirm open={open} title="Process this file again?" confirmLabel="Process again" cancelLabel="Not now" onConfirm={go} onCancel={() => setOpen(false)}
+        message="It takes a minute or two for a large file. Your decisions are kept and applied again, and anything new will be waiting for you." />
+    </Alert>
+  );
+}
+
+function Inner({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance>(null);
   const needsY = useRef(0);
@@ -76,6 +100,7 @@ function Inner({ runId, onExportStarted, header }: { runId: number; onExportStar
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.brand} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}>
         {header}
+        {r.older_rules && <ProcessAgain fileId={fileId} onStarted={onExportStarted} />}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <Tile label="Contacts in the file" value={n(r.summary.total)} />
           <Tile label="Ready to import" value={n(h.ready + h.with_note)} sub={`${r.summary.total ? Math.round(((h.ready + h.with_note) / r.summary.total) * 100) : 0}% of the file`} tone="green" />

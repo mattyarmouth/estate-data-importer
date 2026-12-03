@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
 from engine.entities import contacts
-from engine.issues import BLOCKER, ISSUE_TYPES, default_option, severity
+from engine.issues import BLOCKER, ISSUE_TYPES, PER_CONTACT, default_option, severity
 from engine.rules import names, text
 from engine.runner import iter_records
 
@@ -119,6 +119,11 @@ def check_choice(code: str, action: str, value: str | None) -> str | None:
     return None
 
 
+def _shared_edit(code: str, records: int, advice: dict) -> bool:
+    """A typed value for a per-contact problem whose value stands for several contacts (older runs)."""
+    return code in PER_CONTACT and records > 1 and advice.get("action") in ("edit", "edit_value")
+
+
 RuleChoices = list[tuple[str, list[tuple[str, str, str | None, str]], dict]]
 
 
@@ -136,7 +141,7 @@ def rule_choices(db: DBSession, run_id: int, decisions: dict, code: str | None =
         choices = []
         for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))) if ids else []:
             advice, _ = item_advice(c, iss.raw, iss.data, iss.context)
-            if not (advice and advice["apply_ready"]):
+            if not (advice and advice["apply_ready"]) or _shared_edit(c, counts[iss.fp], advice):
                 continue
             try:  # also re-checks typed values; confirming a default still counts as "checked"
                 value = check_choice(c, advice["action"], advice.get("value"))
@@ -168,7 +173,7 @@ def group_recommendation(db: DBSession, run_id: int, code: str, decisions: dict,
     applicable = 0
     for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))):
         r, _ = item_advice(code, iss.raw, iss.data, iss.context)
-        if not r:
+        if not r or _shared_edit(code, counts[iss.fp], r):
             continue
         a = actions.setdefault(r["action"], {"label": r["label"], "records": 0, "reason": r["reason"],
                                             "apply_ready": 0, "reasons": set()})
@@ -231,7 +236,9 @@ def review_groups(db: DBSession, run: Run, project_id: int) -> dict:
     return {"needs_decision": blockers, "for_information": warnings, "waiting_records": waiting,
             "changes": changes, "summary": _summary_counts(run), "health": health,
             "decisions": {"total": sum(g["records"] for g in blockers),
-                          "decided": sum(g["records"] - g["undecided_records"] for g in blockers)}}
+                          "decided": sum(g["records"] - g["undecided_records"] for g in blockers)},
+            # Checked with older rules (for example before each contact got its own decision): offer to process again.
+            "older_rules": bool(run.rules_version) and run.rules_version != config.rules_version()}
 
 
 def record_health(db: DBSession, run: Run, decisions: dict) -> dict:
@@ -301,7 +308,13 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
         iss = by_id[iid]
         d = decisions.get((code, fp))
         advice, prev = item_advice(code, iss.raw, iss.data, iss.context)
+        # One value standing for several contacts (a run from older rules): a name typed for one contact would be
+        # given to all of them, so typing is blocked and no typed suggestion is offered.
+        shared = code in PER_CONTACT and n > 1
+        if advice and _shared_edit(code, n, advice):
+            advice = None
         items.append({"fingerprint": fp, "value": iss.raw, "records": n, "reference": iss.legacy_id, "row": iss.row,
+                      "shared": shared,
                       "context": iss.context, "recommendation": advice, "previews": prev,
                       "decision": ({"action": d["action"], "label": messages.option_label(d["action"], code),
                                     "value": d["value"], "source": d["source"], "reason": d["reason"]}

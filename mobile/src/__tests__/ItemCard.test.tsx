@@ -52,3 +52,11 @@ test("a possible duplicate marks what the two contacts share", async () => {
   expect(screen.getByLabelText(/^Phone: .*Same$/)).toBeTruthy();
   expect(screen.queryByLabelText(/^Address: .*Same$/)).toBeNull();
 });
+
+test("a value shared by several contacts offers no typed name and says why", async () => {
+  await show({ ...base, records: 3, shared: true, recommendation: null,
+    ai_note: { suggestion: "Type the correct name: Fatima Gibson", action: "edit", value: "Fatima Gibson", confidence: "medium",
+      reason: "The email shows the name.", applied: false, why_not: null } });
+  expect(buttons()).toEqual(["Leave out"]);
+  expect(screen.getByText(/so a name can't be typed here/)).toBeTruthy();
+});

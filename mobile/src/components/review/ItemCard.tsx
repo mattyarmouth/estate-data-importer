@@ -124,7 +124,8 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const show = (v: string | null) => (kind === "date" ? ukDate(v) : v);
-  const editOpt = options.find((o) => isEdit(o.id));
+  // A value standing for several contacts can't be given a typed name (it would go to all of them).
+  const editOpt = item.shared ? undefined : options.find((o) => isEdit(o.id));
   const choices = options.filter((o) => !isEdit(o.id));
   const labelOf = (id: string) => options.find((o) => o.id === id)?.label ?? id;
   const act = async (action: string, value?: string) => {
@@ -141,7 +142,7 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
   const recIsEdit = !!rec && isEdit(rec.action);
   const recValue = recIsEdit ? rec!.value : null;
   const ai = d ? null : item.ai_note;
-  const aiActs = !!ai?.action && (!isEdit(ai.action) || !!ai.value);
+  const aiActs = !!ai?.action && (!isEdit(ai.action) || (!!ai.value && !item.shared));
   const agree = !!rec && aiActs && ai!.action === rec.action && (ai!.value ?? null) === (recValue ?? null);
   const aiOwn = aiActs && !agree;
   const primary = rec ? rec.action : aiActs ? ai!.action : null;
@@ -184,6 +185,15 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
       ) : (
         <View style={{ borderTopWidth: 1, borderTopColor: C.lineSoft, paddingTop: 10 }}><ContactDetails c={ctx} showName={!nameIsValue} /></View>
       ))}
+
+      {item.shared && !d && (
+        <View style={[s.note, { backgroundColor: C.amberSoft, borderColor: C.amberLine }]}>
+          <Text style={[T.small, { color: C.amberText }]}>
+            This value is on {n(item.records)} contacts, so a name can't be typed here – it would be given to all of them.
+            Process the file again (button at the top of the review) to decide each contact separately.
+          </Text>
+        </View>
+      )}
 
       {d?.reason && d.source !== "person" && (
         <View style={[s.note, d.source === "ai" ? { backgroundColor: C.violet, borderColor: C.violetLine } : { backgroundColor: C.green, borderColor: C.greenLine }]}>

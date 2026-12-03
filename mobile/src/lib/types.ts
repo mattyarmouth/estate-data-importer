@@ -31,6 +31,8 @@ export type Review = {
   needs_decision: IssueGroup[]; for_information: IssueGroup[]; waiting_records: number;
   changes: { text: string; count: number }[]; summary: { total: number; clean: number; review: number };
   health: { ready: number; with_note: number; waiting: number; left_out: number; total: number };
+  /** checked with an earlier version of our rules: offer to process the file again */
+  older_rules?: boolean;
   decisions: { total: number; decided: number };
 };
 export type AiNote = {
@@ -39,6 +41,8 @@ export type AiNote = {
 };
 export type ValueItem = {
   fingerprint: string; value: string; records: number; reference: string | null; row: number;
+  /** one value standing for several contacts (file processed with older rules): a name can't be typed for it */
+  shared?: boolean;
   decision: { action: string; label: string; value: string | null; source: "person" | "rule" | "ai"; reason: string | null } | null;
   context: Context | null; recommendation: Advice | null; previews: Record<string, string>;
   ai_note: AiNote | null;

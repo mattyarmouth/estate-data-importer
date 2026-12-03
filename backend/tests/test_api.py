@@ -815,6 +815,36 @@ def test_junk_names_on_different_contacts_are_decided_one_contact_at_a_time(clie
     assert len(items) == 3 and all(i["records"] == 1 for i in items)
 
 
+def test_file_from_older_rules_can_be_processed_again_and_shared_values_offer_no_typed_name(client, tmp_path):
+    from api.models import Issue, Run
+    pid = new_project(client, "Older rules")
+    fid = upload(client, pid, _shared_junk_file(tmp_path))
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    # make it look like a run from before each contact got its own decision: one item for all three 'TBC's
+    with SessionLocal() as db:
+        db.query(Issue).filter(Issue.run_id == rid, Issue.code == "NAME_JUNK").update({Issue.fp: "legacy-tbc"})
+        db.get(Run, rid).rules_version = "contacts-1.0.0"
+        db.commit()
+    assert client.get(f"/api/runs/{rid}/issues").json()["older_rules"] is True
+    [item] = client.get(f"/api/runs/{rid}/issues/NAME_JUNK?status=all").json()["items"]
+    assert item["records"] == 3 and item["shared"] is True
+    assert item["recommendation"] is None or item["recommendation"]["action"] not in ("edit", "edit_value")
+    # our rules never type one name for all three, even when asked to apply everything
+    client.post(f"/api/runs/{rid}/recommendations/apply", json={"confirm": True}, headers=H)
+    [item] = client.get(f"/api/runs/{rid}/issues/NAME_JUNK?status=all").json()["items"]
+    assert item["decision"] is None or item["decision"]["action"] not in ("edit", "edit_value")
+    # processing again from the review step gives each contact its own item, with the current rules
+    r = client.post(f"/api/files/{fid}/runs", headers=H)
+    assert r.status_code == 200, r.text
+    work()
+    new = r.json()["id"]
+    assert client.get(f"/api/runs/{new}/issues").json()["older_rules"] is False
+    items = client.get(f"/api/runs/{new}/issues/NAME_JUNK?status=all").json()["items"]
+    assert len(items) == 3 and not any(i["shared"] for i in items)
+
+
 def test_ai_names_each_contact_from_its_own_email_never_one_name_for_all(client, tmp_path, monkeypatch):
     from api import ai_review, settings
     monkeypatch.setattr(settings, "AI_AVAILABLE", True)

@@ -323,7 +323,7 @@ test("finishing a project: confirm, files scheduled for deletion, no more upload
 
 test("phone app page: download or home-screen instructions, and a link to share", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Phone app" }).click();
+  await page.getByRole("link", { name: "Phone app", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Phone app" })).toBeVisible();
   const status = await (await page.request.get("/api/phone-app")).json();
   if (status.android) await expect(page.getByRole("link", { name: "Download for Android" })).toHaveAttribute("href", "/api/phone-app/android");

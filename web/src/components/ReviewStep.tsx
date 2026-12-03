@@ -76,6 +76,36 @@ function DoneList({ groups, info = false }: { groups: IssueGroup[]; info?: boole
   );
 }
 
+/** Shown when the file was checked with an earlier version of our rules: one tap processes it again. */
+function ProcessAgain({ fileId, onStarted }: { fileId: number; onStarted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setError(null);
+    try {
+      await api(`/files/${fileId}/runs`, { method: "POST" });
+      setOpen(false);
+      onStarted();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "That didn't work. Please try again.");
+    }
+  };
+  return (
+    <Alert kind="warning" title="This file was checked with an earlier version of our rules">
+      <p>Process it again to use the latest checks – for example, contacts that shared a value like "TBC" each get their own decision. Your decisions so far are kept and applied again.</p>
+      <Button className="mt-3" onClick={() => setOpen(true)}>Process this file again</Button>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      <Dialog open={open} title="Process this file again?" onClose={() => setOpen(false)}>
+        <p className="mb-6">It takes a minute or two for a large file. Your decisions are kept and applied again, and anything new will be waiting for you.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={() => setOpen(false)}>Not now</Button>
+          <Button onClick={go}>Process again</Button>
+        </div>
+      </Dialog>
+    </Alert>
+  );
+}
+
 export default function ReviewStep(props: { runId: number; fileId: number; onExportStarted: () => void }) {
   return <ReviewProvider runId={props.runId}><ReviewBody {...props} /></ReviewProvider>;
 }
@@ -144,6 +174,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
         </div>
       </div>
     <div className="space-y-8 max-sm:space-y-6 max-sm:pb-24">
+      {r.older_rules && <ProcessAgain fileId={fileId} onStarted={onExportStarted} />}
       <Overview r={r} fileId={fileId} />
 
       <AiPanel runId={runId} />

@@ -57,7 +57,7 @@ export default function FileScreen() {
   );
 
   if (status === "review" && f.run) {
-    return <>{title}<ReviewView runId={f.run.id} header={head} onExportStarted={() => { setBackToReview(false); refresh(); }} /></>;
+    return <>{title}<ReviewView runId={f.run.id} fileId={f.id} header={head} onExportStarted={() => { setBackToReview(false); refresh(); }} /></>;
   }
   return (
     <Screen onRefresh={() => file.refetch()} refreshing={file.isRefetching}>

@@ -314,7 +314,8 @@ def put_questions(fid: int, body: AnswersIn, db: DBSession = Depends(get_db), us
 @router.post("/files/{fid}/runs")
 def start_run(fid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     f = _file(db, fid)
-    if f.status not in ("questions", "failed") or not f.questions:
+    # review/done: process again (e.g. with newer rules); decisions are kept by the project and carried over.
+    if f.status not in ("questions", "failed", "review", "done") or not f.questions:
         raise HTTPException(409, "This file isn't ready to process.")
     unanswered = [q for q in f.questions["questions"] if q["id"] not in (f.answers or {})]
     if unanswered:

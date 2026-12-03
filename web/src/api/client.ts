@@ -89,7 +89,10 @@ export type AiOverview = {
   still_waiting: { need_decision: number; worth_checking: number }; ai_undone: boolean; rules_undone: boolean;
   cost_usd: number | null; groups: AiGroup[];
 };
-export type AiStatus = { available: boolean; model: string; eligible: { values: number; records: number }; latest: AiOverview | null };
+export type AiStatus = {
+  available: boolean; model: string; latest: AiOverview | null;
+  eligible: { values: number; records: number; need_decision: number; worth_checking: number };
+};
 export type ValuesPage = {
   items: ValueItem[]; total: number; page: number; page_size: number; options: Option[]; title: string;
   description: string; consequence: string; field_kind: "name" | "date" | "email" | "phone" | "postcode" | "role" | null;

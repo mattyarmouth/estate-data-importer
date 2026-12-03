@@ -542,10 +542,9 @@ def undo(group_id: str, db: DBSession = Depends(get_db), user: User = Depends(au
 def ai_status(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
     f = db.get(File, r.file_id)
-    values, records = ai_review.eligible(db, rid, services.active_decisions(db, f.project_id))
+    elig = ai_review.eligible(db, rid, services.active_decisions(db, f.project_id))
     latest = db.scalar(select(AiRun).where(AiRun.run_id == rid).order_by(AiRun.id.desc()))
-    return {"available": settings.AI_AVAILABLE, "model": settings.AI_MODEL,
-            "eligible": {"values": values, "records": records},
+    return {"available": settings.AI_AVAILABLE, "model": settings.AI_MODEL, "eligible": elig,
             "latest": ai_review.overview(db, latest) if latest else None}
 
 

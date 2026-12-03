@@ -17,7 +17,7 @@ test("happy path: upload → recognised layout → review every decision → dow
   await page.getByRole("button", { name: "Start processing" }).click();
 
   await expect(page.getByRole("heading", { name: "Needs your decision" })).toBeVisible();
-  await expect(page.getByText("Need your decision").locator("..")).toContainText("10");
+  await expect(page.getByText("Need your decision", { exact: true }).locator("..")).toContainText("10");
   await checkScreen(page);
 
   await card(page, "4 names don't look like real names").getByRole("button", { name: "Leave out – all" }).click();
@@ -140,9 +140,9 @@ test("undo a decision", async ({ page }) => {
   await uploadFile(page, "contacts_export.csv");
   await page.getByRole("button", { name: "Start processing" }).click();
   await card(page, "4 names don't look like real names").getByRole("button", { name: "Leave out – all" }).click();
-  await expect(page.getByText("Need your decision").locator("..")).toContainText("6");
+  await expect(page.getByText("Need your decision", { exact: true }).locator("..")).toContainText("6");
   await page.getByRole("button", { name: "Undo" }).first().click();
-  await expect(page.getByText("Need your decision").locator("..")).toContainText("10");
+  await expect(page.getByText("Need your decision", { exact: true }).locator("..")).toContainText("10");
 });
 
 test("a fresh export from the same customer reuses earlier decisions", async ({ page }) => {
@@ -150,11 +150,11 @@ test("a fresh export from the same customer reuses earlier decisions", async ({ 
   await uploadFile(page, "contacts_export.csv");
   await page.getByRole("button", { name: "Start processing" }).click();
   await card(page, "4 names don't look like real names").getByRole("button", { name: "Leave out – all" }).click();
-  await expect(page.getByText("Need your decision").locator("..")).toContainText("6");
+  await expect(page.getByText("Need your decision", { exact: true }).locator("..")).toContainText("6");
   await page.getByRole("link", { name: /Repeat Ltd/ }).click();
   await uploadFile(page, "contacts_export.csv");
   await page.getByRole("button", { name: "Start processing" }).click();
-  await expect(page.getByText("Need your decision").locator("..")).toContainText("6");
+  await expect(page.getByText("Need your decision", { exact: true }).locator("..")).toContainText("6");
   await expect(card(page, "4 names don't look like real names")).toContainText("Decided: Leave out (4)");
 });
 

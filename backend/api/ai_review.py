@@ -285,15 +285,36 @@ def guard(code: str, action: str, value: str | None, iss: Issue) -> str | None:
 
 
 # ------------------------------------------------------------------ the pass
-def eligible(db: DBSession, run_id: int, decisions: dict) -> tuple[int, int]:
-    """(values, contacts) still undecided that the pass could look at."""
-    values = records = 0
-    for code, fp, n in db.execute(select(Issue.code, Issue.fp, func.count()).where(Issue.run_id == run_id)
-                                  .group_by(Issue.code, Issue.fp)).all():
-        if (code, fp) not in decisions and code != "ENGINE_ERROR":
-            values += 1
-            records += n
-    return values, records
+def eligible(db: DBSession, run_id: int, decisions: dict) -> dict:
+    """What a pass could look at, counting each contact once (as the overview tiles do):
+    contacts that need a decision, plus contacts that are only 'worth checking'."""
+    values: set[tuple[str, str]] = set()
+    blocked: set[int] = set()
+    checking: set[int] = set()
+    for row, code, fp in db.execute(select(Issue.row, Issue.code, Issue.fp).where(Issue.run_id == run_id)):
+        if (code, fp) in decisions or code == "ENGINE_ERROR":
+            continue
+        values.add((code, fp))
+        (blocked if ISSUE_TYPES[code][0] == BLOCKER else checking).add(row)
+    checking -= blocked
+    return {"values": len(values), "records": len(blocked) + len(checking),
+            "need_decision": len(blocked), "worth_checking": len(checking)}
+
+
+def explain_failure(exc: BaseException | None) -> str:
+    """Why the AI couldn't help, in words the onboarding team (or whoever looks after the server) can act on."""
+    text = str(exc or "").lower()
+    name = type(exc).__name__ if exc else ""
+    if "credit balance" in text:
+        return ("The Anthropic account has run out of credit, so nothing was decided by AI. Add credit in the "
+                "Anthropic Console (Plans & Billing), then click 'Sort what's left'.")
+    if name in ("AuthenticationError", "PermissionDeniedError") or "api key" in text:
+        return "The Anthropic API key was rejected. Ask whoever looks after the server to check it."
+    if name == "RateLimitError":
+        return "The AI service is busy right now. Please try again in a few minutes."
+    if name == "NotFoundError":
+        return f"The AI model '{settings.AI_MODEL}' isn't available on this Anthropic account."
+    return "We couldn't reach the AI service, so nothing was decided by AI. Please try again later."
 
 
 def run_pass(db: DBSession, ai_run_id: int, model: Callable | None = None) -> None:
@@ -343,6 +364,7 @@ def run_pass(db: DBSession, ai_run_id: int, model: Callable | None = None) -> No
         batches.extend((code, mine[i:i + size]) for i in range(0, len(mine), size))
 
     failed_batches = 0
+    first_error: BaseException | None = None
     with ThreadPoolExecutor(max_workers=max(1, settings.AI_CONCURRENCY)) as pool:
         futures = {}
         for code, batch in batches:
@@ -355,16 +377,16 @@ def run_pass(db: DBSession, ai_run_id: int, model: Callable | None = None) -> No
                 ai.input_tokens += usage.get("input_tokens", 0)
                 ai.output_tokens += usage.get("output_tokens", 0)
             except Exception as exc:  # noqa: BLE001 - one failed batch is left for people; the pass carries on
-                log.warning("AI batch for %s failed: %s", code, type(exc).__name__)
+                log.warning("AI batch for %s failed: %s: %s", code, type(exc).__name__, str(exc)[:300])
                 failed_batches += 1
+                first_error = first_error or exc
                 answers = []
             _record(db, ai, project_id, code, batch, answers, fallbacks)
             ai.done += len(batch)
             db.commit()
 
     if batches and failed_batches == len(batches):
-        ai.status, ai.error = "failed", ("We couldn't reach the AI service, so nothing was decided by AI. "
-                                         "Our rules' decisions were still applied. Please try again later.")
+        ai.status, ai.error = "failed", explain_failure(first_error)
     else:
         ai.status = "done"
     ai.finished_at = utcnow()

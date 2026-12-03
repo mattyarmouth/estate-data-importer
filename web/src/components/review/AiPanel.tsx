@@ -77,7 +77,10 @@ export function AiPanel({ runId }: { runId: number }) {
                 <div className="flex items-center gap-2"><span aria-hidden className="text-violet-700">{Icon.sparkle}</span>
                   <h2 className="text-lg font-semibold text-slate-900">{latest ? "Sort what's left" : "Let AI sort what it can"}</h2></div>
                 <p className="mt-1 text-sm text-slate-700">
-                  {plural(eligible.records, "contact is", "contacts are")} still to decide. We'll apply our rules first, then ask {modelName} about the judgement calls – name order, junk names, contact types, typos and duplicates.
+                  {eligible.need_decision > 0 && <>{plural(eligible.need_decision, "contact needs", "contacts need")} your decision</>}
+                  {eligible.need_decision > 0 && eligible.worth_checking > 0 && " and "}
+                  {eligible.worth_checking > 0 && <>{eligible.need_decision > 0 ? n(eligible.worth_checking) : plural(eligible.worth_checking, "contact", "contacts")} {eligible.need_decision > 0 ? "more are" : (eligible.worth_checking === 1 ? "is" : "are")} worth checking (imported either way)</>}.
+                  {" "}We'll apply our rules first, then ask {modelName} about the judgement calls – name order, junk names, contact types, typos and duplicates.
                 </p>
                 <ul className="mt-2 space-y-1 text-sm text-slate-700">
                   <li className="flex gap-2"><span aria-hidden className="text-emerald-600">✓</span>It only acts when it's sure. Everything else is left for you, with its suggestion and reason.</li>

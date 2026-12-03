@@ -547,6 +547,11 @@ def test_ai_pass_is_off_without_an_api_key(client, monkeypatch):
     rid = _review_run(client, "No AI")
     st = client.get(f"/api/runs/{rid}/ai").json()
     assert st["available"] is False and st["eligible"]["values"] > 0
+    e = st["eligible"]
+    assert e["records"] == e["need_decision"] + e["worth_checking"] and e["need_decision"] > 0
+    # the "need your decision" count matches the overview tile (each contact counted once)
+    review = client.get(f"/api/runs/{rid}/issues").json()
+    assert e["need_decision"] == review["health"]["waiting"]
     r = client.post(f"/api/runs/{rid}/ai", headers=H)
     assert r.status_code == 409 and "API key" in r.json()["detail"]
 
@@ -679,6 +684,8 @@ def test_ai_pass_survives_the_ai_service_failing(client, monkeypatch):
     work()
     ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
     assert ov["status"] == "failed" and "couldn't reach the AI" in ov["error"]
+    from api.ai_review import explain_failure
+    assert "run out of credit" in explain_failure(ValueError("Your credit balance is too low to access the API"))
     assert ov["by_rules"] > 0 and ov["by_ai"] == 0                # rules still applied; nothing guessed
 
 

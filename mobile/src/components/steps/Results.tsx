@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, Results as ResultsData } from "@/lib/api";
 import { downloadAndShare } from "@/lib/download";
 import { n, plural } from "@/lib/format";
-import { Alert, Button, C, Card, Loading, SplitBar, T } from "../ui";
+import { Alert, Button, C, Card, Loading, ProgressBar, SplitBar, T } from "../ui";
+import { ErrorView } from "../ErrorView";
 
 const KIND: Record<string, { title: string; text: string }> = {
   import: { title: "Import file", text: "Load this into our software. Don't open and save it in Excel first." },
@@ -33,14 +34,21 @@ export default function Results({ runId, onBackToReview, onFind }: { runId: numb
   const res = useQuery({ queryKey: ["results", runId], queryFn: () => api<ResultsData>(`/runs/${runId}/results`) });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [got, setGot] = useState(0);
+  const cancel = useRef<AbortController | null>(null);
   if (res.isLoading) return <Loading />;
+  if (res.isError) return <ErrorView error={res.error} fallback="We couldn't load the results." onRetry={() => res.refetch()} />;
   const e = res.data?.export;
   if (!e || e.status !== "done" || !e.counts) return <Alert kind="error">{e?.error || "The import files aren't ready."}</Alert>;
   const c = e.counts;
   const balanced = c.rows_in === c.imported + c.not_imported;
   const share = async (name: string) => {
-    setBusy(name); setError(null);
-    try { await downloadAndShare(e.id, name); } catch (err) { setError(errorText(err, "The download failed. Please try again.")); } finally { setBusy(null); }
+    const ctl = new AbortController();
+    cancel.current = ctl;
+    setBusy(name); setError(null); setGot(0);
+    try { await downloadAndShare(e.id, name, { onProgress: setGot, signal: ctl.signal }); }
+    catch (err) { if (!ctl.signal.aborted) setError(errorText(err, "The download failed. Please try again.")); }
+    finally { setBusy(null); cancel.current = null; }
   };
   return (
     <View style={{ gap: 12 }}>
@@ -66,8 +74,11 @@ export default function Results({ runId, onBackToReview, onFind }: { runId: numb
           <View key={f.name} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 10, padding: 12, gap: 8 }}>
             <Text style={T.h3}>{KIND[f.kind]?.title ?? f.name}</Text>
             <Text style={T.small}>{KIND[f.kind]?.text}{f.rows != null ? ` ${plural(f.rows, "row", "rows")}.` : ""}</Text>
-            <Button title={busy === f.name ? "Downloading…" : "Download"} accessibilityLabel={`Download ${KIND[f.kind]?.title ?? f.name}`}
-              variant={f.kind === "import" ? "primary" : "secondary"} disabled={!!busy} onPress={() => share(f.name)} full />
+            {busy === f.name && got > 0 && <ProgressBar done={Math.round(got * 100)} total={100} label="Downloading" />}
+            {busy === f.name
+              ? <Button title="Cancel download" variant="secondary" onPress={() => cancel.current?.abort()} full />
+              : <Button title="Download" accessibilityLabel={`Download ${KIND[f.kind]?.title ?? f.name}`}
+                  variant={f.kind === "import" ? "primary" : "secondary"} disabled={!!busy} onPress={() => share(f.name)} full />}
           </View>
         ))}
         {error && <Alert kind="error">{error}</Alert>}

@@ -4,7 +4,8 @@ import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, Hit, RecordDetail } from "@/lib/api";
 import { n } from "@/lib/format";
-import { Alert, Button, C, Card, Field, Loading, Pill, Screen, T } from "@/components/ui";
+import { Button, C, Card, Field, Loading, Pill, Screen, T } from "@/components/ui";
+import { ErrorView } from "@/components/ErrorView";
 
 export default function FindRecord() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -20,7 +21,7 @@ export default function FindRecord() {
       <Screen>
         <Button title="← Back to results" variant="ghost" small style={{ alignSelf: "flex-start" }} onPress={() => setSelected(null)} />
         {detail.isLoading && <Loading />}
-        {detail.isError && <Alert kind="error">We couldn't load that record.</Alert>}
+        {detail.isError && <ErrorView error={detail.error} fallback="We couldn't load that record." onRetry={() => detail.refetch()} />}
         {detail.data && <Detail d={detail.data} />}
       </Screen>
     );
@@ -31,6 +32,7 @@ export default function FindRecord() {
       <Field label="Name, reference, email or postcode" value={text} onChangeText={setText} placeholder="e.g. C-000204 or Smith" onSubmit={search} />
       <Button title="Search" onPress={search} disabled={text.trim().length < 2} />
       {hits.isLoading && q.length >= 2 && <Loading />}
+      {hits.isError && <ErrorView error={hits.error} fallback="The search didn't work." onRetry={() => hits.refetch()} />}
       {hits.data && hits.data.length === 0 && <Text style={T.body}>No records found.</Text>}
       {hits.data && hits.data.length > 0 && (
         <View style={{ backgroundColor: "#fff", borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>

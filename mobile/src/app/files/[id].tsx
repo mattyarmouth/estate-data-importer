@@ -9,6 +9,7 @@ import Mapping from "@/components/steps/Mapping";
 import Questions from "@/components/steps/Questions";
 import Results from "@/components/steps/Results";
 import ReviewView from "@/components/review/ReviewView";
+import { ErrorView } from "@/components/ErrorView";
 
 const STEPS = ["Upload", "Columns", "Confirm", "Review", "Download"];
 const stepIndex = (s: string) => ({ checking: 0, mapping: 1, questions: 2, processing: 2, review: 3, exporting: 4, done: 4 } as Record<string, number>)[s] ?? 0;
@@ -39,7 +40,7 @@ export default function FileScreen() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ["file", id] }); qc.invalidateQueries({ queryKey: ["project"] }); };
 
   if (file.isLoading) return <Loading />;
-  if (!file.data) return <Screen><Alert kind="error">We couldn't find that file.</Alert></Screen>;
+  if (!file.data) return <Screen><ErrorView error={file.error} fallback="We couldn't find that file." onRetry={() => file.refetch()} /></Screen>;
   const f = file.data;
   let status = f.status;
   if (editMapping && ["questions", "failed"].includes(status)) status = "mapping";

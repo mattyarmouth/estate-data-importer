@@ -1,13 +1,16 @@
 import { useRef, useState } from "react";
-import { RefreshControl, ScrollView, ScrollViewInstance, Text, View } from "react-native";
+import { RefreshControl, Text, View } from "react-native";
+import { KeyboardAwareScrollView, KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { AiStatus, api, errorText, IssueGroup, Review } from "@/lib/api";
 import { n, plural } from "@/lib/format";
 import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, SplitBar, T, Tile } from "../ui";
 import { AiPanel } from "./AiPanel";
+import { OfflineBanner } from "../OfflineBanner";
 import { IssueCard } from "./IssueCard";
 import { ReviewProvider, useReview } from "./ReviewContext";
+import { ErrorView } from "../ErrorView";
 
 type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string };
 
@@ -59,7 +62,7 @@ function ProcessAgain({ fileId, onStarted }: { fileId: number; onStarted: () => 
 
 function Inner({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
-  const scroll = useRef<ScrollViewInstance>(null);
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const needsY = useRef(0);
   const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
   const ai = useQuery({ queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`) });
@@ -71,7 +74,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   const [refreshing, setRefreshing] = useState(false);
 
   if (review.isLoading) return <Loading />;
-  if (!review.data) return <View style={{ padding: 16 }}><Alert kind="error">{errorText(review.error, "We couldn't load the review.")}</Alert></View>;
+  if (!review.data) return <View style={{ padding: 16 }}><ErrorView error={review.error} fallback="We couldn't load the review." onRetry={() => review.refetch()} /></View>;
   const r = review.data, h = r.health;
   const all = [...r.needs_decision, ...r.for_information];
   const recommendable = all.reduce((a, g) => a + (g.undecided_records ? g.recommendation?.applicable_records ?? 0 : 0), 0);
@@ -97,7 +100,8 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
 
   return (
     <View style={{ flex: 1 }}>
-      <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
+      <OfflineBanner />
+      <KeyboardAwareScrollView ref={scroll} bottomOffset={24} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.brand} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}>
         {header}
         {r.older_rules && <ProcessAgain fileId={fileId} onStarted={onExportStarted} />}
@@ -171,7 +175,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
           </View>
         )}
         {error && <Alert kind="error">{error}</Alert>}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: "#fff", paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 + insets.bottom, gap: 8 }}
         accessibilityLabel="Your progress">

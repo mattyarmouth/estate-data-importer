@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +6,7 @@ import { api, errorText, Project } from "@/lib/api";
 import { BUSY, longDate, n, STATUS_TEXT } from "@/lib/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
 import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, Row, Screen, T } from "@/components/ui";
+import { ErrorView } from "@/components/ErrorView";
 
 const tone = (status: string) => (status === "failed" ? "red" : status === "done" ? "green" : ["review", "mapping", "questions"].includes(status) ? "amber" : "grey");
 
@@ -21,6 +22,7 @@ export default function ProjectScreen() {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const cancelUpload = useRef<AbortController | null>(null);
 
   const upload = async () => {
     setError(null);
@@ -29,13 +31,15 @@ export default function ProjectScreen() {
     if ("error" in picked) { setError(picked.error); return; }
     setUploading(picked.name);
     setProgress(0);
+    const ctl = new AbortController();
+    cancelUpload.current = ctl;
     try {
-      const r = await uploadTo(id, picked, setProgress);
+      const r = await uploadTo(id, picked, { onProgress: setProgress, signal: ctl.signal });
       qc.invalidateQueries({ queryKey: ["project", id] });
       router.push(`/files/${r.id}`);
     } catch (e) {
-      setError(errorText(e, "The upload failed. Please try again."));
-    } finally { setUploading(null); }
+      if (!ctl.signal.aborted) setError(errorText(e, "The upload failed. Please try again."));
+    } finally { setUploading(null); cancelUpload.current = null; }
   };
   const setFinished = async (completed: boolean) => {
     setConfirmFinish(false); setError(null);
@@ -46,14 +50,17 @@ export default function ProjectScreen() {
   };
 
   if (project.isLoading) return <Loading />;
-  if (!project.data) return <Screen><Alert kind="error">We couldn't find that project.</Alert></Screen>;
+  if (!project.data) return <Screen><ErrorView error={project.error} fallback="We couldn't find that project." onRetry={() => project.refetch()} /></Screen>;
   const p = project.data;
   return (
     <Screen onRefresh={() => project.refetch()} refreshing={project.isRefetching}
       footer={!p.completed ? (
         <View style={{ gap: 8 }}>
           {uploading && progress > 0 && <ProgressBar done={Math.round(progress * 100)} total={100} label={`Uploading ${uploading}`} />}
-          <Button title={uploading ? `Uploading ${uploading}…${progress > 0 ? ` ${Math.round(progress * 100)}%` : ""}` : "Upload a contacts file"} onPress={upload} disabled={!!uploading} full />
+          {uploading
+            ? <Button title="Cancel upload" variant="secondary" onPress={() => cancelUpload.current?.abort()} full
+                accessibilityLabel={`Cancel uploading ${uploading}${progress > 0 ? `, ${Math.round(progress * 100)}% sent` : ""}`} />
+            : <Button title="Upload a contacts file" onPress={upload} full />}
         </View>
       ) : undefined}>
       <Stack.Screen options={{ title: p.name }} />

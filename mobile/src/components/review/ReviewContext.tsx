@@ -37,17 +37,28 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
   }, [qc]);
 
   const post = useCallback(async (path: string, body: Record<string, unknown>): Promise<Result> => {
-    try {
-      const r = await api<{ message: string; group_id?: string }>(path, { method: "POST", body });
-      await refresh();
-      show({ message: r.message, groupId: r.group_id });
-      return { ok: true, message: r.message };
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 409 && e.detail?.needs_confirmation) {
-        return new Promise<Result>((resolve) => setConfirm({ message: e.detail.message, run: () => post(path, { ...body, confirm: true }), resolve }));
+    // One attempt; a big change comes back asking for confirmation, and is then sent once more with confirm: true.
+    const attempt = async (b: Record<string, unknown>): Promise<Result | { confirm: string }> => {
+      try {
+        const r = await api<{ message: string; group_id?: string }>(path, { method: "POST", body: b });
+        await refresh();
+        show({ message: r.message, groupId: r.group_id });
+        return { ok: true, message: r.message };
+      } catch (e) {
+        const ask = e instanceof ApiError && e.status === 409 ? (e.detail as { needs_confirmation?: boolean; message?: string } | null) : null;
+        if (ask?.needs_confirmation && !b.confirm) return { confirm: ask.message ?? "" };
+        return { ok: false, error: e instanceof ApiError ? e.message : "That didn't work. Please try again." };
       }
-      return { ok: false, error: e instanceof ApiError ? e.message : "That didn't work. Please try again." };
-    }
+    };
+    const first = await attempt(body);
+    if (!("confirm" in first)) return first;
+    return new Promise<Result>((resolve) => setConfirm({
+      message: first.confirm, resolve,
+      run: async () => {
+        const again = await attempt({ ...body, confirm: true });
+        return "confirm" in again ? { ok: false, error: "That didn't work. Please try again." } : again;
+      },
+    }));
   }, [refresh, show]);
 
   const undo = async (groupId: string) => {

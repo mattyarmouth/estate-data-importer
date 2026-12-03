@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
+import { api, ApiError, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
 import { storage } from "./storage";
 
 type Auth = {
@@ -37,10 +37,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       configure(srv, token);
       if (token) {
         try {
-          await api("/auth/me");
+          await api("/auth/me", { timeoutMs: 8000 });
           setSignedIn(true);
-        } catch {
-          /* expired or offline: the 401 handler clears it; offline keeps the token for next time */
+        } catch (e) {
+          // Expired: the 401 handler has already cleared it. Offline: stay signed in – screens show they're offline
+          // and refresh by themselves when the connection is back.
+          if (e instanceof ApiError && e.unreachable) setSignedIn(true);
         }
       }
       setReady(true);

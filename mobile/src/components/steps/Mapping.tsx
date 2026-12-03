@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, MappingData } from "@/lib/api";
 import { Alert, Button, C, Card, Checkbox, Field, Loading, ProgressBar, Select, T } from "../ui";
+import { ErrorView } from "../ErrorView";
 
 /** Tell us what each column in the customer's file contains – one card per column. */
 export default function Mapping({ fileId, onDone, onCancel }: { fileId: number; onDone: () => void; onCancel?: () => void }) {
@@ -13,7 +14,7 @@ export default function Mapping({ fileId, onDone, onCancel }: { fileId: number; 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (data.isLoading) return <Loading />;
-  if (!data.data) return <Alert kind="error">We couldn't load the columns.</Alert>;
+  if (!data.data) return <ErrorView error={data.error} fallback="We couldn't load the columns." onRetry={() => data.refetch()} />;
   const d = data.data;
   const mapping = edited ?? d.mapping;
   const submit = async () => {

@@ -1,9 +1,13 @@
+import { useEffect } from "react";
+import { ScrollView, Text, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack } from "expo-router";
+import { ErrorBoundaryProps, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { KeyboardProvider } from "react-native-keyboard-controller";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
-import { C, Loading } from "@/components/ui";
+import { connectQueriesToDevice } from "@/lib/lifecycle";
+import { Button, C, Loading, T } from "@/components/ui";
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 5_000 } } });
 
@@ -29,15 +33,34 @@ function Navigator() {
   );
 }
 
+/** If any screen crashes, show this instead of a blank screen: a way back in, and what happened. */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
+      <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: "center" }}>
+        <Text style={T.h1} accessibilityRole="header">Something went wrong</Text>
+        <Text style={T.body}>This screen ran into a problem. Your work is saved on the server – nothing has been lost.</Text>
+        <Button title="Try again" onPress={retry} full />
+        <View style={{ backgroundColor: C.lineSoft, borderRadius: 8, padding: 10 }}>
+          <Text style={T.tiny} selectable>Details for support: {error.name}: {error.message}</Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
 export default function RootLayout() {
+  useEffect(() => connectQueriesToDevice(), []);
   return (
     <SafeAreaProvider>
+      <KeyboardProvider>
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <StatusBar style="dark" />
           <Navigator />
         </AuthProvider>
       </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

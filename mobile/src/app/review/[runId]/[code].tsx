@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { useQuery } from "@tanstack/react-query";
 import { api, ValuesPage } from "@/lib/api";
 import { n } from "@/lib/format";
 import { Button, C, Checkbox, Field, Loading, T } from "@/components/ui";
 import { ItemCard } from "@/components/review/ItemCard";
 import { ReviewProvider, useReview } from "@/components/review/ReviewContext";
+import { ErrorView } from "@/components/ErrorView";
 
 const TABS = [["undecided", "Waiting"], ["decided", "Decided"], ["ai", "By AI"], ["all", "All"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -54,7 +57,8 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
 
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <FlatList
+      <OfflineBanner />
+      <FlatList renderScrollComponent={(props) => <KeyboardAwareScrollView {...props} bottomOffset={24} />}
         data={d?.items ?? []} keyExtractor={(i) => i.fingerprint} keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 24 }}
         ListHeaderComponent={
@@ -71,6 +75,7 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
             <Field label="Search" value={q} onChangeText={setQ} placeholder="Value, name or reference" onSubmit={() => { setSearch(q.trim()); setPage(1); }} />
             {d && <Text style={T.tiny}>{n(d.total)} {d.total === 1 ? "item" : "items"}{pages > 1 ? ` · page ${page} of ${pages}` : ""}</Text>}
             {data.isLoading && <Loading />}
+            {data.isError && <ErrorView error={data.error} fallback="We couldn't load these items." onRetry={() => data.refetch()} />}
           </View>
         }
         ListEmptyComponent={d ? <Text style={[T.body, { textAlign: "center", padding: 24 }]}>{tab === "undecided" ? "Nothing waiting here." : tab === "ai" ? "The AI hasn't decided any of these." : "Nothing to show."}</Text> : undefined}

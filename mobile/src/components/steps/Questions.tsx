@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, QuestionsData } from "@/lib/api";
 import { Alert, Button, C, Card, Loading, Radio, T } from "../ui";
+import { ErrorView } from "../ErrorView";
 
 /** What we worked out about the file, and anything we need the person to confirm before processing. */
 export default function Questions({ fileId, onStarted, onChangeMapping }: { fileId: number; onStarted: () => void; onChangeMapping: () => void }) {
@@ -11,7 +12,7 @@ export default function Questions({ fileId, onStarted, onChangeMapping }: { file
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (q.isLoading) return <Loading />;
-  if (!q.data) return <Alert kind="error">We couldn't load this step.</Alert>;
+  if (!q.data) return <ErrorView error={q.error} fallback="We couldn't load this step." onRetry={() => q.refetch()} />;
   const d = q.data;
   const answers = picked ?? d.answers ?? {};
   const allAnswered = d.questions.every((x) => answers[x.id]);

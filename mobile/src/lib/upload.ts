@@ -25,12 +25,14 @@ export async function pickContactsFile(): Promise<Picked | null | { error: strin
  * (Expo's fetch can't send React Native's `{ uri }` form parts, and reading a big file into memory
  * first would be slow). The copy is named after the original, because the server shows that name.
  */
-export async function uploadTo(projectId: number | string, file: Picked, onProgress?: (fraction: number) => void) {
+export type TransferOptions = { onProgress?: (fraction: number) => void; signal?: AbortSignal };
+
+export async function uploadTo(projectId: number | string, file: Picked, { onProgress, signal }: TransferOptions = {}) {
   const path = `/projects/${projectId}/files`;
   if (Platform.OS === "web") {
     const form = new FormData();
     form.append("file", file.webFile!);
-    return api<{ id: number }>(path, { method: "POST", form });
+    return api<{ id: number }>(path, { method: "POST", form, signal, timeoutMs: 15 * 60_000 });
   }
 
   const dir = new Directory(Paths.cache, `upload-${Date.now()}`);
@@ -42,11 +44,12 @@ export async function uploadTo(projectId: number | string, file: Picked, onProgr
     try {
       res = await named.upload(`${currentSession().server}/api${path}`, {
         httpMethod: "POST", uploadType: UploadType.MULTIPART, fieldName: "file", mimeType: file.mimeType,
-        headers: authHeaders(),
+        headers: authHeaders(), signal,
         onProgress: ({ bytesSent, totalBytes }) => { if (totalBytes > 0) onProgress?.(bytesSent / totalBytes); },
       });
-    } catch {
-      throw new ApiError(0, "The upload didn't finish. Check your connection and try again.");
+    } catch (e) {
+      if (signal?.aborted) throw new ApiError(0, "Upload cancelled.", "cancelled by the user");
+      throw new ApiError(0, "The upload didn't finish. Check your connection and try again.", `upload failed – ${e instanceof Error ? e.message : String(e)}`);
     }
     let data: any = null;
     try { data = JSON.parse(res.body); } catch { /* not JSON */ }
@@ -54,6 +57,8 @@ export async function uploadTo(projectId: number | string, file: Picked, onProgr
     if (res.status < 200 || res.status >= 300) throw new ApiError(res.status, data?.detail ?? "The upload failed. Please try again.");
     return data as { id: number };
   } finally {
+    // Remove both our named copy and the picker's own cached copy: contact lists shouldn't linger on the phone.
     try { dir.delete(); } catch { /* the cache is cleared by the system anyway */ }
+    try { if (file.uri.startsWith(Paths.cache.uri)) new File(file.uri).delete(); } catch { /* already gone */ }
   }
 }

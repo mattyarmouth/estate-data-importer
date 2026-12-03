@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Android phone app in Expo's cloud (EAS Build) and puts it on the website's "Phone app" page.
 # Run on the server from /opt/importer:  bash deploy/build-android-app.sh
-# Needs a free Expo account: create an access token at https://expo.dev/settings/access-tokens.
+# Needs the Expo account that owns the project in mobile/app.json (extra.eas.projectId):
+# create an access token at https://expo.dev/settings/access-tokens.
 # The first build asks to create the app's signing key – answer Yes. Expo keeps it safe for later builds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -20,7 +21,6 @@ echo "Building version $VERSION in Expo's cloud – this usually takes 10 to 20 
 docker run --rm -it -e EXPO_TOKEN -v "$WORK/app:/app" -w /app node:22 bash -c '
   set -e
   npm ci --no-audit --no-fund --loglevel=error
-  npx -y eas-cli@latest init --force --non-interactive
   npx -y eas-cli@latest build --platform android --profile preview --wait
   npx -y eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive > /app/latest-build.json'
 

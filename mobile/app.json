@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Data Importer",
-    "slug": "estate-data-importer",
+    "slug": "uk-name-parsing-1",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -35,7 +35,10 @@
       "typedRoutes": true
     },
     "extra": {
-      "apiUrl": "https://64-227-36-164.sslip.io"
+      "apiUrl": "https://64-227-36-164.sslip.io",
+      "eas": {
+        "projectId": "a8c88885-8bfe-48e0-b9a6-f3b3d8c7c59e"
+      }
     }
   }
 }

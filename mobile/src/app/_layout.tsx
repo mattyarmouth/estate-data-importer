@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ErrorBoundaryProps, Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { Observe, ObserveRoot } from "expo-observe";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
@@ -10,6 +11,10 @@ import { connectQueriesToDevice } from "@/lib/lifecycle";
 import { clearDownloads } from "@/lib/download";
 import { LockProvider } from "@/lib/lock";
 import { Button, C, Loading, T } from "@/components/ui";
+
+// Startup and per-screen timings, and crashes, go to the Expo project's Observe dashboard. No customer data:
+// only screen patterns (/files/[id]) and record numbers, never names or values.
+Observe.configure({ integrations: { "expo-router": true } });
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 5_000 } } });
 
@@ -37,6 +42,7 @@ function Navigator() {
 
 /** If any screen crashes, show this instead of a blank screen: a way back in, and what happened. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => Observe.reportError(error), [error]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: "center" }}>
@@ -51,7 +57,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   useEffect(() => connectQueriesToDevice(), []);
   useEffect(() => clearDownloads(), []);
   return (
@@ -69,3 +75,5 @@ export default function RootLayout() {
     </SafeAreaProvider>
   );
 }
+
+export default ObserveRoot.wrap(RootLayout);

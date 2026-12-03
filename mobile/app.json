@@ -34,7 +34,8 @@
         {
           "faceIDPermission": "Data Importer uses Face ID to unlock, if you turn that on."
         }
-      ]
+      ],
+      "expo-observe"
     ],
     "scheme": "dataimporter",
     "experiments": {

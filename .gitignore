@@ -10,3 +10,7 @@ web/test-results/
 web/playwright-report/
 web/e2e/.auth/
 .env
+
+# server-only: the Expo token (if kept) and the one-time updates setup diff
+.expo-token
+updates-setup.patch

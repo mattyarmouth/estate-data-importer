@@ -5,8 +5,13 @@
 # building again:                          bash deploy/build-android-app.sh --publish-latest
 # or, with the build's download link from expo.dev (needs no Expo token):
 #                                          bash deploy/build-android-app.sh --from-url https://expo.dev/artifacts/eas/….apk 1.0.1
+# Send a JavaScript-only fix straight to installed phones, no new download (after --setup-updates, once):
+#                                          bash deploy/build-android-app.sh --update "Fix the review counts"
+# One-time: switch on those updates (Expo's own update:configure), then build once more:
+#                                          bash deploy/build-android-app.sh --setup-updates
 # Needs the Expo account that owns the project in mobile/app.json (extra.eas.projectId):
-# create an access token at https://expo.dev/settings/access-tokens.
+# create an access token at https://expo.dev/settings/access-tokens. You're asked whether to keep it on this
+# server (in .expo-token, readable by root only) so later runs don't ask; delete that file to forget it.
 # The very first build had to create the signing key interactively; Expo keeps it, so builds now ask nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -33,10 +38,39 @@ if [ "${1:-}" = "--from-url" ]; then
   exit 0
 fi
 
+if [ -z "${EXPO_TOKEN:-}" ] && [ -f .expo-token ]; then EXPO_TOKEN=$(cat .expo-token); fi
 if [ -z "${EXPO_TOKEN:-}" ]; then
   read -rsp "Paste your Expo access token (it won't show on screen), then press Enter: " EXPO_TOKEN; echo
+  read -rp "Keep it on this server so you aren't asked again? (y/N) " KEEP
+  if [ "${KEEP,,}" = "y" ]; then (umask 077; printf '%s' "$EXPO_TOKEN" > .expo-token); echo "Kept in $(pwd)/.expo-token."; fi
 fi
 export EXPO_TOKEN
+
+eas() {  # runs eas-cli in a throwaway Node container, in the real mobile/ folder (changes stay in the checkout)
+  docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -v "$(pwd)/mobile:/app" -w /app node:22 bash -c "
+    set -e; npm ci --no-audit --no-fund --loglevel=error; $1"
+}
+
+if [ "${1:-}" = "--setup-updates" ]; then
+  echo "Switching on updates for the phone app (Expo's update:configure)…"
+  eas 'npx expo install expo-updates && npx -y eas-cli@latest update:configure --platform android --non-interactive'
+  git diff -- mobile > updates-setup.patch
+  echo "Done. What changed is in $(pwd)/updates-setup.patch – it needs committing, and a new build (run this script with no options)."
+  exit 0
+fi
+
+if [ "${1:-}" = "--update" ]; then
+  MSG="${2:-}"
+  if [ -z "$MSG" ]; then echo 'Say what the update changes, e.g.: --update "Fix the review counts"'; exit 1; fi
+  if ! grep -q '"expo-updates"' mobile/package.json; then echo "Updates aren't switched on yet: run with --setup-updates first."; exit 1; fi
+  echo "Sending the update to phones on the preview channel…"
+  # the message goes in as an environment variable, so quotes in it can't break the command
+  docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -e MSG="$MSG" -v "$(pwd)/mobile:/app" -w /app node:22 bash -c '
+    set -e; npm ci --no-audit --no-fund --loglevel=error
+    npx -y eas-cli@latest update --channel preview --environment preview --platform android --message "$MSG" --non-interactive'
+  echo "Sent. Phones pick it up the next time the app is fully closed and opened (sometimes twice)."
+  exit 0
+fi
 VERSION=$(python3 -c "import json; print(json.load(open('mobile/app.json'))['expo']['version'])")
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT

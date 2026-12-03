@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/auth";
 import { DEFAULT_SERVER, errorText } from "@/lib/api";
 import { Alert, Button, C, Field, T } from "@/components/ui";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 export default function Login() {
   const { signIn, email: lastEmail, server: lastServer } = useAuth();
@@ -27,6 +28,7 @@ export default function Login() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
         <KeyboardAwareScrollView bottomOffset={24} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", padding: 24, gap: 24 }} keyboardShouldPersistTaps="handled">
+          <ObserveInteractiveMarker />
           <View style={{ alignItems: "center", gap: 12 }}>
             <View style={{ width: 56, height: 56, borderRadius: 14, backgroundColor: C.brand, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ color: "#fff", fontSize: 28, fontWeight: "700" }} accessibilityElementsHidden>⇧</Text>

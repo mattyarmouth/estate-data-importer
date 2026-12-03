@@ -8,6 +8,7 @@ import { n } from "@/shared/format";
 import { Alert, Button, C, Card, Field, Loading, Screen, Sheet, T, Tile } from "@/components/ui";
 import { ErrorView } from "@/components/ErrorView";
 import { useLock } from "@/lib/lock";
+import { ObserveInteractiveMarker } from "expo-observe";
 
 const LIGHT: Record<string, { color: string; text: string }> = {
   green: { color: "#10b981", text: "All done" }, amber: { color: "#fbbf24", text: "Needs you" },
@@ -46,6 +47,7 @@ export default function Projects() {
       ) }} />
       {projects.isLoading && <Loading />}
       {projects.isError && <ErrorView error={projects.error} fallback="We couldn't load your projects." onRetry={() => projects.refetch()} />}
+      {projects.data && <ObserveInteractiveMarker />}
       {projects.data && (
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <Tile label="Onboardings" value={n(list.length)} />

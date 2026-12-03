@@ -80,6 +80,11 @@ export default function PhoneAppPage() {
                 <li>Open <strong>Data Importer</strong> and sign in with your usual email and password.</li>
               </ol>
               <p className="text-xs text-slate-500">When there's a new version, download it again here and install it over the old one. Your sign-in is kept.</p>
+              {a.sha256 && (
+                <p className="text-xs text-slate-500">
+                  To check the download is genuine, its SHA-256 fingerprint is <code className="break-all">{a.sha256}</code>
+                </p>
+              )}
             </div>
           )}
         </Card>

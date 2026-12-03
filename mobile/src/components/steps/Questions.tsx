@@ -7,7 +7,7 @@ import { ErrorView } from "../ErrorView";
 
 /** What we worked out about the file, and anything we need the person to confirm before processing. */
 export default function Questions({ fileId, onStarted, onChangeMapping }: { fileId: number; onStarted: () => void; onChangeMapping: () => void }) {
-  const q = useQuery({ queryKey: ["questions", fileId], queryFn: () => api<QuestionsData>(`/files/${fileId}/questions`) });
+  const q = useQuery({ queryKey: ["questions", fileId], queryFn: ({ signal }) => api<QuestionsData>(`/files/${fileId}/questions`, { signal }) });
   const [picked, setAnswers] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

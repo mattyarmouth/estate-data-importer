@@ -39,7 +39,9 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
   try {
     dir.create({ intermediates: true });
     const named = new File(dir, file.name);
-    new File(file.uri).copy(named);
+    // a move, not a copy: instant even for a 200 MB file, and the picker's copy doesn't linger
+    const picked = new File(file.uri);
+    try { await picked.move(named); } catch { await picked.copy(named); }   // e.g. a file the picker didn't put in our cache
     let res;
     try {
       res = await named.upload(`${currentSession().server}/api${path}`, {
@@ -59,8 +61,7 @@ export async function uploadTo(projectId: number | string, file: Picked, { onPro
     }
     return data as { id: number };
   } finally {
-    // Remove both our named copy and the picker's own cached copy: contact lists shouldn't linger on the phone.
+    // contact lists shouldn't linger on the phone
     try { dir.delete(); } catch { /* the cache is cleared by the system anyway */ }
-    try { if (file.uri.startsWith(Paths.cache.uri)) new File(file.uri).delete(); } catch { /* already gone */ }
   }
 }

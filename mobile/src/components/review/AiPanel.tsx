@@ -22,7 +22,7 @@ const violetCard = { borderColor: C.violetLine, backgroundColor: "#faf8ff" };
 export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecisions: () => void }) {
   const qc = useQueryClient();
   const status = useQuery({
-    queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`),
+    queryKey: ["ai", runId], queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }),
     refetchInterval: (q) => (["queued", "running"].includes(q.state.data?.latest?.status ?? "") ? 1500 : false),
   });
   const [error, setError] = useState<string | null>(null);
@@ -97,13 +97,17 @@ function Overview({ ov, runId, modelName, onGoToDecisions }: { ov: AiOverview; r
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [confirmUndo, setConfirmUndo] = useState<null | "ai" | "all">(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const left = ov.still_waiting.need_decision + ov.still_waiting.worth_checking;
   const rules = ov.rules_undone ? 0 : ov.by_rules, byAi = ov.ai_undone ? 0 : ov.by_ai;
   const undo = async (which: "ai" | "all") => {
     setConfirmUndo(null);
-    const r = await api<{ message: string }>(`/ai-runs/${ov.id}/undo`, { method: "POST", body: { which } }).catch((e) => ({ message: errorText(e) }));
-    setMessage(r.message);
+    try {
+      const r = await api<{ message: string }>(`/ai-runs/${ov.id}/undo`, { method: "POST", body: { which } });
+      setMessage({ ok: true, text: r.message });
+    } catch (e) {
+      setMessage({ ok: false, text: errorText(e) });
+    }
     ["ai", "review", "values"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
   };
   if (ov.status === "failed") {
@@ -113,7 +117,7 @@ function Overview({ ov, runId, modelName, onGoToDecisions }: { ov: AiOverview; r
     <Card>
       <Text style={T.h2} accessibilityRole="header"><Text style={{ color: C.violetText }}>✦ </Text>What was sorted for you</Text>
       <Text style={T.tiny}>{modelName} · {duration(ov.started_at, ov.finished_at)}{ov.cost_usd != null ? ` · cost about $${ov.cost_usd.toFixed(2)}` : ""}</Text>
-      {message && <Alert kind="success">{message}</Alert>}
+      {message && <Alert kind={message.ok ? "success" : "error"}>{message.text}</Alert>}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Tile label="Sorted by our rules" value={n(rules)} sub={ov.rules_undone ? "Undone" : "Certain, fixed rules"} tone="green" />
         <Tile label="Sorted by AI" value={n(byAi)} sub={ov.ai_undone ? "Undone" : "Confident, checked answers"} tone="green" />

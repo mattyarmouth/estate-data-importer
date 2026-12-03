@@ -3,7 +3,8 @@ import { RefreshControl, Text, View } from "react-native";
 import { KeyboardAwareScrollView, KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
-import { AiStatus, api, errorText, IssueGroup, Review } from "@/lib/api";
+import { AiStatus, api, errorText, IssueGroup, RecentGroup, Review } from "@/lib/api";
+import { failed } from "@/lib/telemetry";
 import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Confirm, Pill, ProgressBar, Skeleton, SplitBar, T, Tile } from "../ui";
 import { AiPanel } from "./AiPanel";
@@ -12,7 +13,6 @@ import { IssueCard } from "./IssueCard";
 import { ReviewProvider, useReview } from "./ReviewContext";
 import { ErrorView } from "../ErrorView";
 
-type RecentGroup = { group_id: string; title: string; choice: string; records: number; source: string };
 
 export default function ReviewView({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
   return (
@@ -64,13 +64,14 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   const insets = useSafeAreaInsets();
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const needsY = useRef(0);
-  const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
-  const ai = useQuery({ queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`) });
-  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<RecentGroup[]>(`/runs/${runId}/decision-groups`) });
+  const review = useQuery({ queryKey: ["review", runId], queryFn: ({ signal }) => api<Review>(`/runs/${runId}/issues`, { signal }) });
+  const ai = useQuery({ queryKey: ["ai", runId], queryFn: ({ signal }) => api<AiStatus>(`/runs/${runId}/ai`, { signal }) });
+  const groups = useQuery({ queryKey: ["groups", runId], queryFn: ({ signal }) => api<RecentGroup[]>(`/runs/${runId}/decision-groups`, { signal }) });
   const { applyRecommendations, undo, refresh } = useReview();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmExport, setConfirmExport] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   if (review.isLoading) return <View style={{ padding: 16 }}><Skeleton tiles={4} rows={3} label="Loading the review" /></View>;
@@ -84,11 +85,12 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   const infoDone = r.for_information.filter((g) => g.undecided_records === 0);
   const goToDecisions = () => scroll.current?.scrollTo({ y: Math.max(0, needsY.current - 8), animated: true });
   const startExport = async () => {
-    setConfirmExport(false); setError(null);
+    if (exporting) return;
+    setConfirmExport(false); setError(null); setExporting(true);
     try {
       await api(`/runs/${runId}/exports`, { method: "POST" });
       onExportStarted();
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(errorText(e)); setExporting(false); failed("export", e); }
   };
   const applyAll = async () => {
     setBusy(true); setError(null);
@@ -186,10 +188,10 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
           </View>
           {waitingGroups.length
             ? <Button title="Next to decide ↓" small onPress={goToDecisions} />
-            : <Button title="Create files" small onPress={startExport} />}
+            : <Button title={exporting ? "Starting…" : "Create files"} small onPress={startExport} disabled={exporting} />}
         </View>
         {waitingGroups.length > 0 && (
-          <Button title="Create import files anyway" variant="ghost" small onPress={() => setConfirmExport(true)} />
+          <Button title="Create import files anyway" variant="ghost" small onPress={() => setConfirmExport(true)} disabled={exporting} />
         )}
       </View>
       <Confirm open={confirmExport} title="Some contacts still need a decision" confirmLabel="Create the files anyway" cancelLabel="Keep reviewing"

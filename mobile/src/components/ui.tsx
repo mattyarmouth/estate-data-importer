@@ -21,7 +21,7 @@ export function Screen({ children, onRefresh, refreshing = false, footer, scroll
       <OfflineBanner />
       {scroll ? (
         // Keyboard-aware: a focused text box is always scrolled clear of the keyboard.
-        <KeyboardAwareScrollView bottomOffset={24}
+        <KeyboardAwareScrollView bottomOffset={24} focusable={Platform.OS === "web"}
           contentContainerStyle={{ padding: 16, paddingBottom: footer ? 24 : 24 + insets.bottom, gap: 16 }}
           keyboardShouldPersistTaps="handled"
           refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.brand} /> : undefined}>
@@ -237,7 +237,8 @@ const dialogName = (title: string) => (Platform.OS === "web" ? { "aria-label": t
 export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} {...dialogName(title)}>
-      <Pressable style={s.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+      {/* tapping outside closes it too; screen readers use the ✕ button instead of a second "Close" */}
+      <Pressable style={s.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
       <SafeAreaView edges={["bottom"]} style={s.sheet}>
         <View style={s.sheetHead}>
           <Text style={[T.h3, { flex: 1 }]} accessibilityRole="header">{title}</Text>
@@ -273,7 +274,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, padding: 16, gap: 10,
     shadowColor: "#0f172a", shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   button: { minHeight: 46, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
-  buttonSmall: { minHeight: 40, paddingVertical: 6, paddingHorizontal: 12 },
+  buttonSmall: { minHeight: 44, paddingVertical: 6, paddingHorizontal: 12 },
   buttonText: { fontSize: 15, fontWeight: "600" },
   buttonSub: { fontSize: 12, marginTop: 2 },
   primaryDisabled: { backgroundColor: "#cbd5e1" },

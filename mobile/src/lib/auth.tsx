@@ -4,6 +4,7 @@ import * as Device from "expo-device";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, configure, currentSession, DEFAULT_SERVER, normaliseServer, setUnauthorisedHandler } from "./api";
 import { storage } from "./storage";
+import { clearDownloads } from "./download";
 
 type Auth = {
   ready: boolean; signedIn: boolean; email: string | null; server: string;
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const forget = useCallback(async () => {
     configure(currentSession().server, null);
     await storage.set(K_TOKEN, null);
+    clearDownloads();   // no customer files left behind once signed out
     setSignedIn(false);
     qc.clear();
   }, [qc]);
@@ -48,9 +50,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await api("/auth/me", { timeoutMs: 8000 });
           setSignedIn(true);
         } catch (e) {
-          // Expired: the 401 handler has already cleared it. Offline: stay signed in – screens show they're offline
-          // and refresh by themselves when the connection is back.
-          if (e instanceof ApiError && e.unreachable) setSignedIn(true);
+          // Expired (401): the handler has already cleared it. Anything else – offline, a slow or briefly broken
+          // server – isn't a reason to sign out: stay signed in and let the screens show what's wrong.
+          if (!(e instanceof ApiError && e.status === 401)) setSignedIn(true);
         }
       }
       setReady(true);

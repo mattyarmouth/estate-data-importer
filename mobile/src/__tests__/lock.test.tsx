@@ -53,6 +53,8 @@ test("turning it on needs a fingerprint first; then opening the app asks for one
   await act(async () => { note = await seen.lock!.setEnabled(true); });
   expect(note).toBeNull();
   expect(mockStore["importer.lock"]).toBe("1");
+  // while it's on, no screenshots and a blurred app switcher
+  expect(jest.requireMock("expo-screen-capture").preventScreenCaptureAsync).toHaveBeenCalledWith("lock");
 });
 
 test("when on, the app opens locked until unlocked, and locks again after a minute away", async () => {

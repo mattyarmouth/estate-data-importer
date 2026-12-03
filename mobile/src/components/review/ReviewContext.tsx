@@ -1,8 +1,9 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, Text, View } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/api";
 import { feel } from "@/lib/haptics";
+import { failed } from "@/lib/telemetry";
 import { Confirm } from "../ui";
 
 export type Result = { ok: true; message: string } | { ok: false; error: string };
@@ -16,7 +17,7 @@ type Ctx = {
 };
 const ReviewCtx = createContext<Ctx | null>(null);
 export const useReview = () => useContext(ReviewCtx)!;
-type Toast = { id: number; message: string; groupId?: string };
+type Toast = { id: number; message: string; groupId?: string; failed?: boolean };
 
 /** Shared review actions: every change refreshes the review, shows a toast with Undo,
  *  and asks for confirmation when the server says the change is big. Same rules as the website. */
@@ -29,6 +30,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
   const show = useCallback((t: Omit<Toast, "id">) => {
     clearTimeout(timer.current);
     setToast({ ...t, id: Date.now() });
+    AccessibilityInfo.announceForAccessibility(t.message);   // iOS doesn't read live regions
     timer.current = setTimeout(() => setToast(null), 9000);
   }, []);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -50,6 +52,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
         const ask = e instanceof ApiError && e.status === 409 ? (e.detail as { needs_confirmation?: boolean; message?: string } | null) : null;
         if (ask?.needs_confirmation && !b.confirm) return { confirm: ask.message ?? "" };
         feel.failed();
+        failed("decision", e);
         return { ok: false, error: e instanceof ApiError ? e.message : "That didn't work. Please try again." };
       }
     };
@@ -66,9 +69,16 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
 
   const undo = async (groupId: string) => {
     setToast(null);
-    await api(`/decision-groups/${groupId}/undo`, { method: "POST" }).catch(() => {});
-    await refresh();
-    show({ message: "Undone." });
+    try {
+      await api(`/decision-groups/${groupId}/undo`, { method: "POST" });
+      await refresh();
+      show({ message: "Undone." });
+      feel.saved();
+    } catch (e) {
+      show({ message: `Couldn't undo: ${e instanceof ApiError ? e.message : "please try again."}`, failed: true });
+      failed("undo", e);
+      feel.failed();
+    }
   };
 
   const value: Ctx = {
@@ -89,7 +99,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
           <View accessibilityRole="alert" accessibilityLiveRegion="polite"
             style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0f172a", borderRadius: 12, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, maxWidth: 560, width: "100%",
               shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 10 }}>
-            <Text style={{ color: "#fff", flex: 1, paddingVertical: 8, fontSize: 14 }}><Text style={{ color: "#34d399" }}>✓ </Text>{toast.message}</Text>
+            <Text style={{ color: "#fff", flex: 1, paddingVertical: 8, fontSize: 14 }}><Text style={{ color: toast.failed ? "#fca5a5" : "#34d399" }} aria-hidden>{toast.failed ? "! " : "✓ "}</Text>{toast.message}</Text>
             {toast.groupId && (
               <Pressable onPress={() => undo(toast.groupId!)} accessibilityRole="button" style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 12 }}>
                 <Text style={{ color: "#fcd34d", fontWeight: "700" }}>Undo</Text>

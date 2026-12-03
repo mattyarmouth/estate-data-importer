@@ -83,7 +83,7 @@ test("phone app: sign in, upload, match columns, review, create the import files
   await page.getByRole("button", { name: "Find a record" }).click();
   await page.getByRole("textbox").first().fill("AG00467");
   await page.getByRole("button", { name: "Search" }).click();
-  await page.getByRole("button", { name: /AG00467/ }).first().click();
+  await page.getByRole("link", { name: /AG00467/ }).first().click();
   await expect(page.getByText("What happened")).toBeVisible();
   await check(page);
 });

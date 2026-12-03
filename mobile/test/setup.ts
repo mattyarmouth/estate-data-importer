@@ -10,3 +10,13 @@ jest.mock("expo-haptics", () => ({
   notificationAsync: jest.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
+jest.mock("expo-screen-capture", () => ({
+  preventScreenCaptureAsync: jest.fn(() => Promise.resolve()),
+  allowScreenCaptureAsync: jest.fn(() => Promise.resolve()),
+  enableAppSwitcherProtectionAsync: jest.fn(() => Promise.resolve()),
+  disableAppSwitcherProtectionAsync: jest.fn(() => Promise.resolve()),
+}));
+jest.mock("expo-network", () => ({
+  useNetworkState: () => ({ isConnected: true, isInternetReachable: true }),
+  addNetworkStateListener: () => ({ remove: jest.fn() }),
+}));

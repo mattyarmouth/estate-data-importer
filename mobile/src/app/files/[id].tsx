@@ -34,7 +34,7 @@ export default function FileScreen() {
   const [editMapping, setEditMapping] = useState(false);
   const [backToReview, setBackToReview] = useState(false);
   const file = useQuery({
-    queryKey: ["file", id], queryFn: () => api<FileInfo>(`/files/${id}`),
+    queryKey: ["file", id], queryFn: ({ signal }) => api<FileInfo>(`/files/${id}`, { signal }),
     refetchInterval: (q) => (q.state.data && BUSY.includes(q.state.data.status) ? 1500 : false),
   });
   const refresh = () => { qc.invalidateQueries({ queryKey: ["file", id] }); qc.invalidateQueries({ queryKey: ["project"] }); };
@@ -95,15 +95,18 @@ export default function FileScreen() {
 function Failed({ f, onRemap, refresh, onBack }: { f: FileInfo; onRemap: () => void; refresh: () => void; onBack: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const processingFailed = !!f.run;
+  const [busy, setBusy] = useState(false);
   const retry = async () => {
-    try { await api(`/files/${f.id}/runs`, { method: "POST" }); refresh(); } catch (e) { setError(errorText(e)); }
+    if (busy) return;
+    setBusy(true); setError(null);
+    try { await api(`/files/${f.id}/runs`, { method: "POST" }); refresh(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
   return (
     <Card>
       <Text style={T.h3}>We couldn't finish this file</Text>
       <Alert kind="error">{f.error || "Something went wrong."}</Alert>
       <Text style={T.body}>{processingFailed ? "You can check how the columns are matched and try again." : "The file itself has a problem. Ask the customer for a fresh export and upload it to the project."}</Text>
-      {processingFailed && <Button title="Try again" onPress={retry} full />}
+      {processingFailed && <Button title={busy ? "Starting…" : "Try again"} onPress={retry} disabled={busy} full />}
       {processingFailed && <Button title="Check column matching" variant="secondary" onPress={onRemap} full />}
       <Button title="Back to the project" variant="ghost" onPress={onBack} full />
       {error && <Alert kind="error">{error}</Alert>}

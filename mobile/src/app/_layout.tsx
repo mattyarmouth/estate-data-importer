@@ -8,6 +8,7 @@ import { Observe, ObserveRoot } from "expo-observe";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
 import { connectQueriesToDevice } from "@/lib/lifecycle";
 import { clearDownloads } from "@/lib/download";
 import { LockProvider } from "@/lib/lock";
@@ -18,7 +19,11 @@ import { Button, C, Loading, T } from "@/components/ui";
 // only screen patterns (/files/[id]) and record numbers, never names or values.
 Observe.configure({ integrations: { "expo-router": true } });
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1, staleTime: 5_000 } } });
+const queryClient = new QueryClient({ defaultOptions: { queries: {
+  // one more try for a dropped connection or a server hiccup; an answer like "not found" won't change
+  retry: (count, e) => count < 1 && !(e instanceof ApiError && e.status >= 400 && e.status < 500),
+  staleTime: 5_000,
+} } });
 
 /** A link to a file or project that arrives before sign-in is opened once signed in, instead of being lost. */
 function useOpenLinkAfterSignIn(signedIn: boolean) {
@@ -50,6 +55,7 @@ function Navigator() {
         <Stack.Screen name="index" options={{ title: "Onboardings" }} />
         <Stack.Screen name="projects/[id]/index" options={{ title: "Project" }} />
         <Stack.Screen name="projects/[id]/find" options={{ title: "Find a record" }} />
+        <Stack.Screen name="projects/[id]/record" options={{ title: "Record" }} />
         <Stack.Screen name="files/[id]" options={{ title: "File" }} />
         <Stack.Screen name="review/[runId]/[code]" options={{ title: "Review", presentation: "modal" }} />
       </Stack.Protected>

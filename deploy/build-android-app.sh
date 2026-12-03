@@ -24,7 +24,8 @@ publish() {  # $1 = .apk download link, $2 = version
   curl -fsSL "$1" -o "$WORK/data-importer.apk"
   # an APK is a zip file: refuse anything else (a login page, an error message…)
   if [ "$(head -c 2 "$WORK/data-importer.apk")" != "PK" ]; then echo "That link didn't give an Android app file."; exit 1; fi
-  printf '{"version": "%s", "built_at": "%s"}\n' "$2" "$(date -u +%FT%TZ)" > "$WORK/android.json"
+  SHA=$(sha256sum "$WORK/data-importer.apk" | cut -d' ' -f1)   # shown on the download page, to check the file
+  printf '{"version": "%s", "built_at": "%s", "sha256": "%s"}\n' "$2" "$(date -u +%FT%TZ)" "$SHA" > "$WORK/android.json"
   $COMPOSE exec -T api mkdir -p /data/phone-app
   $COMPOSE cp "$WORK/data-importer.apk" api:/data/phone-app/data-importer.apk.new
   $COMPOSE cp "$WORK/android.json" api:/data/phone-app/android.json
@@ -88,14 +89,15 @@ docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -e BUILD="$BUILD" -v "$WORK/ap
   set -e
   npm ci --no-audit --no-fund --loglevel=error
   eval "$BUILD"
-  npx -y eas-cli@latest build:list --platform android --status finished --limit 1 --json --non-interactive > /app/latest-build.json'
+  npx -y eas-cli@latest build:list --platform android --status finished --limit 20 --json --non-interactive > /app/latest-build.json'
 
 # eas-cli can print warnings before the JSON, so read from the line where it starts
 read -r URL APPVER < <(python3 - "$WORK/app/latest-build.json" <<'PY'
 import json, re, sys
 text = open(sys.argv[1]).read()
 m = re.search(r"^\[", text, re.M)          # the JSON starts on a line of its own
-b = json.loads(text[m.start():]) if m else []
+# only builds made for people to install (not the emulator test builds)
+b = [x for x in (json.loads(text[m.start():]) if m else []) if x.get("buildProfile", "preview") == "preview"]
 print(b[0]["artifacts"]["buildUrl"], b[0].get("appVersion") or "") if b else print("")
 PY
 )

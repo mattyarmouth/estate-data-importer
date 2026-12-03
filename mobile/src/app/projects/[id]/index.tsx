@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, Project } from "@/lib/api";
+import { failed } from "@/lib/telemetry";
 import { BUSY, longDate, n, STATUS_TEXT } from "@/shared/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
 import { Alert, Button, C, Card, Confirm, Pill, ProgressBar, Row, Screen, Skeleton, T } from "@/components/ui";
@@ -15,7 +16,7 @@ export default function ProjectScreen() {
   const router = useRouter();
   const qc = useQueryClient();
   const project = useQuery({
-    queryKey: ["project", id], queryFn: () => api<Project>(`/projects/${id}`),
+    queryKey: ["project", id], queryFn: ({ signal }) => api<Project>(`/projects/${id}`, { signal }),
     refetchInterval: (q) => (q.state.data?.files.some((f) => BUSY.includes(f.status)) ? 2000 : false),
   });
   const [uploading, setUploading] = useState<string | null>(null);
@@ -26,7 +27,8 @@ export default function ProjectScreen() {
 
   const upload = async () => {
     setError(null);
-    const picked = await pickContactsFile();
+    let picked: Awaited<ReturnType<typeof pickContactsFile>>;
+    try { picked = await pickContactsFile(); } catch { setError("We couldn't open your files. Please try again."); return; }
     if (!picked) return;
     if ("error" in picked) { setError(picked.error); return; }
     setUploading(picked.name);
@@ -38,15 +40,17 @@ export default function ProjectScreen() {
       qc.invalidateQueries({ queryKey: ["project", id] });
       router.push(`/files/${r.id}`);
     } catch (e) {
-      if (!ctl.signal.aborted) setError(errorText(e, "The upload failed. Please try again."));
+      if (!ctl.signal.aborted) { setError(errorText(e, "The upload failed. Please try again.")); failed("upload", e); }
     } finally { setUploading(null); cancelUpload.current = null; }
   };
+  const [saving, setSaving] = useState(false);
   const setFinished = async (completed: boolean) => {
-    setConfirmFinish(false); setError(null);
+    if (saving) return;
+    setConfirmFinish(false); setError(null); setSaving(true);
     try {
       await api(`/projects/${id}`, { method: "PATCH", body: { completed } });
       await Promise.all([project.refetch(), qc.invalidateQueries({ queryKey: ["projects"] })]);
-    } catch (e) { setError(errorText(e)); }
+    } catch (e) { setError(errorText(e)); } finally { setSaving(false); }
   };
 
   if (project.isLoading) return <Screen><Skeleton rows={3} label="Loading the project" /></Screen>;

@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { Directory, File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { ApiError, authHeaders, currentSession } from "./api";
+import { ApiError, authHeaders, currentSession, notifyUnauthorised } from "./api";
 import type { TransferOptions } from "./upload";
 
 /** Downloaded import files are only kept until they've been shared: contact lists shouldn't pile up on the phone. */
@@ -35,10 +35,26 @@ export async function downloadAndShare(exportId: number, name: string, { onProgr
     });
   } catch (e) {
     if (signal?.aborted) throw new ApiError(0, "Download cancelled.", "cancelled by the user");
-    throw new ApiError(0, "The download didn't finish. Check your connection and try again.", `download failed – ${e instanceof Error ? e.message : String(e)}`);
+    throw await whyDownloadFailed(url, e);
   }
   if (!(await Sharing.isAvailableAsync())) throw new ApiError(0, "Sharing isn't available on this device.");
   await Sharing.shareAsync(file.uri, {
     mimeType, dialogTitle: name, UTI: name.endsWith(".html") ? "public.html" : "public.comma-separated-values-text",
   });
+}
+
+/** The native downloader doesn't say why it failed, so ask the server (for one byte) and explain properly. */
+async function whyDownloadFailed(url: string, e: unknown): Promise<ApiError> {
+  const technical = `download failed – ${e instanceof Error ? e.message : String(e)}`;
+  let status = 0;
+  try { status = (await fetch(url, { headers: { ...authHeaders(), Range: "bytes=0-0" } })).status; } catch { /* still offline */ }
+  if (status === 401) {
+    notifyUnauthorised();
+    return new ApiError(401, "Your sign-in has ended. Please sign in again, then download the file.", technical);
+  }
+  if (status === 404 || status === 410) {
+    return new ApiError(status, "This file isn't available any more. Files are deleted a while after a project is finished.", technical);
+  }
+  if (status >= 500) return new ApiError(status, "The server had a problem with this download. Please try again.", technical);
+  return new ApiError(0, "The download didn't finish. Check your connection and try again.", technical);
 }

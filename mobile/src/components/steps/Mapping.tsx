@@ -7,7 +7,7 @@ import { ErrorView } from "../ErrorView";
 
 /** Tell us what each column in the customer's file contains – one card per column. */
 export default function Mapping({ fileId, onDone, onCancel }: { fileId: number; onDone: () => void; onCancel?: () => void }) {
-  const data = useQuery({ queryKey: ["mapping", fileId], queryFn: () => api<MappingData>(`/files/${fileId}/mapping`) });
+  const data = useQuery({ queryKey: ["mapping", fileId], queryFn: ({ signal }) => api<MappingData>(`/files/${fileId}/mapping`, { signal }) });
   const [edited, setMapping] = useState<Record<string, string> | null>(null);
   const [save, setSave] = useState(false);
   const [recipe, setRecipe] = useState("");

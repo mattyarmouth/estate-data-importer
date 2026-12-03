@@ -15,6 +15,7 @@
     "expo-network": "~58.0.6",
     "expo-observe": "~58.1.0",
     "expo-router": "~58.0.34",
+    "expo-screen-capture": "~58.0.6",
     "expo-secure-store": "~58.0.3",
     "expo-sharing": "~58.0.24",
     "expo-status-bar": "~58.0.5",
@@ -58,16 +59,14 @@
       "<rootDir>/test/setup.ts"
     ],
     "collectCoverageFrom": [
-      "src/lib/**/*.{ts,tsx}",
-      "src/shared/**/*.ts",
-      "src/components/ErrorView.tsx",
-      "src/components/review/ItemCard.tsx",
-      "!src/shared/contract.check.ts"
+      "src/**/*.{ts,tsx}",
+      "!src/shared/contract.check.ts",
+      "!src/**/*.d.ts"
     ],
     "coverageThreshold": {
       "global": {
-        "lines": 78,
-        "branches": 60
+        "lines": 70,
+        "branches": 57
       }
     }
   }

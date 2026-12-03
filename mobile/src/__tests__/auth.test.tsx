@@ -11,6 +11,8 @@ jest.mock("../lib/storage", () => ({
   storage: { get: async (k: string) => mockStore[k] ?? null, set: async (k: string, v: string | null) => { mockStore[k] = v; } },
 }));
 const mockApi = jest.fn();
+const mockClear = jest.fn();
+jest.mock("../lib/download", () => ({ clearDownloads: () => mockClear() }));
 jest.mock("../lib/api", () => ({ ...jest.requireActual("../lib/api"), api: (...a: unknown[]) => mockApi(...a) }));
 
 const seen: { auth?: ReturnType<typeof useAuth> } = {};
@@ -56,4 +58,19 @@ test("signing in keeps the token, server and email; signing out forgets the toke
   await act(() => seen.auth!.signOut());
   expect(mockStore["importer.token"]).toBeNull();
   expect(screen.getByText("out")).toBeTruthy();
+});
+
+test("a server problem when the app opens doesn't sign the person out", async () => {
+  mockApi.mockRejectedValue(new ApiError(503, "Down for a moment"));
+  await start();
+  await waitFor(() => expect(screen.getByText(/^in as/)).toBeTruthy());
+});
+
+test("signing out deletes downloaded files from the phone", async () => {
+  mockApi.mockResolvedValue({ email: "jo@agency.test" });
+  await start();
+  await waitFor(() => expect(screen.getByText(/^in as/)).toBeTruthy());
+  mockClear.mockReset();
+  await act(() => seen.auth!.signOut());
+  expect(mockClear).toHaveBeenCalled();
 });

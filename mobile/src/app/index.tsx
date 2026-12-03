@@ -18,7 +18,7 @@ const LIGHT: Record<string, { color: string; text: string }> = {
 export default function Projects() {
   const router = useRouter();
   const { signOut, email } = useAuth();
-  const projects = useQuery({ queryKey: ["projects"], queryFn: () => api<ProjectSummary[]>("/projects") });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: ({ signal }) => api<ProjectSummary[]>("/projects", { signal }) });
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [source, setSource] = useState("");

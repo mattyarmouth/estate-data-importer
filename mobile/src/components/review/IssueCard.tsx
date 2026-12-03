@@ -24,7 +24,7 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
   const waiting = group.undecided_records;
   const preview = useQuery({
     queryKey: ["values", runId, group.code, "inline", waiting], enabled: waiting > 0,
-    queryFn: () => api<ValuesPage>(`/runs/${runId}/issues/${group.code}?status=undecided&page=1&page_size=${INLINE}`),
+    queryFn: ({ signal }) => api<ValuesPage>(`/runs/${runId}/issues/${group.code}?status=undecided&page=1&page_size=${INLINE}`, { signal }),
   });
   const rec = group.recommendation;
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {

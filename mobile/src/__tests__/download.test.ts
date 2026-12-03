@@ -1,5 +1,5 @@
 import { clearDownloads, downloadAndShare } from "../lib/download";
-import { configure } from "../lib/api";
+import { configure, setUnauthorisedHandler } from "../lib/api";
 
 const mockDownload = jest.fn();
 const mockShare = jest.fn();
@@ -15,7 +15,12 @@ jest.mock("expo-file-system", () => ({
   }),
 }));
 
+let mockProbe: jest.Mock;
+const mockOut = jest.fn();
 beforeEach(() => {
+  mockProbe = jest.fn().mockRejectedValue(new TypeError("offline"));
+  global.fetch = mockProbe;
+  mockOut.mockReset();
   [mockDownload, mockShare, mockCanShare, mockDir.delete, mockDir.create].forEach((m) => m.mockReset());
   mockCanShare.mockResolvedValue(true);
   configure("https://importer.test", "tok");
@@ -55,4 +60,17 @@ test("files shared earlier are cleared before the next download, and when the ap
   expect(mockDir.create).toHaveBeenCalledWith({ intermediates: true, idempotent: true });
   clearDownloads();
   expect(mockDir.delete).toHaveBeenCalledTimes(2);
+});
+
+test("a failed download says why: signed out, file deleted, or a server problem", async () => {
+  setUnauthorisedHandler(mockOut);
+  mockDownload.mockRejectedValue(new Error("HTTP error"));
+  mockProbe.mockResolvedValueOnce({ status: 401 });
+  await expect(downloadAndShare(9, "a.csv")).rejects.toThrow("Your sign-in has ended");
+  expect(mockOut).toHaveBeenCalled();
+  expect(mockProbe.mock.calls[0][1].headers).toMatchObject({ Range: "bytes=0-0", Authorization: "Bearer tok" });
+  mockProbe.mockResolvedValueOnce({ status: 410 });
+  await expect(downloadAndShare(9, "a.csv")).rejects.toThrow("isn't available any more");
+  mockProbe.mockResolvedValueOnce({ status: 503 });
+  await expect(downloadAndShare(9, "a.csv")).rejects.toThrow("The server had a problem");
 });

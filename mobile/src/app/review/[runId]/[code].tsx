@@ -39,7 +39,7 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
   const [error, setError] = useState<string | null>(null);
   const data = useQuery({
     queryKey: ["values", runId, code, tab, search, page],
-    queryFn: () => api<ValuesPage>(`/runs/${runId}/issues/${code}?status=${tab}&page=${page}&page_size=20&q=${encodeURIComponent(search)}`),
+    queryFn: ({ signal }) => api<ValuesPage>(`/runs/${runId}/issues/${code}?status=${tab}&page=${page}&page_size=20&q=${encodeURIComponent(search)}`, { signal }),
   });
   const d = data.data;
   const selectable = tab === "undecided" || tab === "all";

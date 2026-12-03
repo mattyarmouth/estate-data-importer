@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { Text, View } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText, Results as ResultsData } from "@/lib/api";
+import { failed } from "@/lib/telemetry";
 import { downloadAndShare } from "@/lib/download";
 import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Loading, ProgressBar, SplitBar, T } from "../ui";
@@ -31,7 +32,7 @@ function Bars({ items }: { items: { text: string; count: number }[] }) {
 }
 
 export default function Results({ runId, onBackToReview, onFind }: { runId: number; onBackToReview: () => void; onFind: () => void }) {
-  const res = useQuery({ queryKey: ["results", runId], queryFn: () => api<ResultsData>(`/runs/${runId}/results`) });
+  const res = useQuery({ queryKey: ["results", runId], queryFn: ({ signal }) => api<ResultsData>(`/runs/${runId}/results`, { signal }) });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [got, setGot] = useState(0);
@@ -47,7 +48,7 @@ export default function Results({ runId, onBackToReview, onFind }: { runId: numb
     cancel.current = ctl;
     setBusy(name); setError(null); setGot(0);
     try { await downloadAndShare(e.id, name, { onProgress: setGot, signal: ctl.signal }); }
-    catch (err) { if (!ctl.signal.aborted) setError(errorText(err, "The download failed. Please try again.")); }
+    catch (err) { if (!ctl.signal.aborted) { setError(errorText(err, "The download failed. Please try again.")); failed("download", err); } }
     finally { setBusy(null); cancel.current = null; }
   };
   return (

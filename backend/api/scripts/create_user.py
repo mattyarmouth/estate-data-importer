@@ -1,6 +1,8 @@
 """Create (or reset) a user. Usage: python -m api.scripts.create_user EMAIL [PASSWORD]
-If PASSWORD is omitted you'll be prompted (recommended - keeps it out of shell history)."""
+If PASSWORD is omitted it's taken from IMPORTER_NEW_PASSWORD, or you're prompted (recommended - keeps it out of
+shell history)."""
 import getpass
+import os
 import sys
 
 from sqlalchemy import select
@@ -15,7 +17,8 @@ def main():
         print(__doc__)
         return 1
     email = sys.argv[1].strip().lower()
-    pw = sys.argv[2] if len(sys.argv) > 2 else getpass.getpass("Password (min 12 characters): ")
+    pw = sys.argv[2] if len(sys.argv) > 2 else (os.environ.get("IMPORTER_NEW_PASSWORD")
+                                                 or getpass.getpass("Password (min 12 characters): "))
     init_db()
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email))

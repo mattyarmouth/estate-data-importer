@@ -5,7 +5,7 @@
 # building again:                          bash deploy/build-android-app.sh --publish-latest
 # Needs the Expo account that owns the project in mobile/app.json (extra.eas.projectId):
 # create an access token at https://expo.dev/settings/access-tokens.
-# The first build asks to create the app's signing key – answer Yes. Expo keeps it safe for later builds.
+# The very first build had to create the signing key interactively; Expo keeps it, so builds now ask nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 COMPOSE="docker compose -f docker-compose.yml -f deploy/docker-compose.server.yml"
@@ -24,7 +24,8 @@ if [ "${1:-}" = "--publish-latest" ]; then
   BUILD='true'
 else
   echo "Building version $VERSION in Expo's cloud – 10 to 20 minutes, plus any wait in Expo's free queue…"
-  BUILD='npx -y eas-cli@latest build --platform android --profile preview --wait'
+  # --non-interactive: no questions (the signing key already exists after the first build)
+  BUILD='npx -y eas-cli@latest build --platform android --profile preview --wait --non-interactive'
 fi
 docker run --rm -it -e EXPO_TOKEN -e EAS_NO_VCS=1 -e BUILD="$BUILD" -v "$WORK/app:/app" -w /app node:22 bash -c '
   set -e

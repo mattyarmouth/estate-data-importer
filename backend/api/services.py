@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session as DBSession
 from engine import config, messages
 from engine.entities import contacts
 from engine.issues import BLOCKER, ISSUE_TYPES, default_option, severity
-from engine.rules import text
+from engine.rules import names, text
 from engine.runner import iter_records
 
 from . import settings
@@ -39,7 +39,8 @@ def active_decisions(db: DBSession, project_id: int) -> dict:
     """Latest non-undone decision per (code, fingerprint) for a project."""
     rows = db.scalars(select(Decision).where(Decision.project_id == project_id, Decision.undone_at.is_(None))
                       .order_by(Decision.id)).all()
-    return {(d.code, d.fp): {"action": d.action, "value": d.value} for d in rows}
+    return {(d.code, d.fp): {"action": d.action, "value": d.value, "source": d.source or "person", "reason": d.reason}
+            for d in rows}
 
 
 def record_context(rec: dict) -> dict:
@@ -94,6 +95,57 @@ def load_issues(db: DBSession, run_id: int):
 def _option_list(code: str) -> list[dict]:
     return [{"id": o, "label": messages.option_label(o, code), "default": o == default_option(code)}
             for o in ISSUE_TYPES[code][1]]
+
+
+class ChoiceError(ValueError):
+    """A choice (by a person, our rules or the AI) that can't be used, with a plain-English reason."""
+
+
+def check_choice(code: str, action: str, value: str | None) -> str | None:
+    """Validate one choice and return the value to store. The same checks apply whoever made the choice."""
+    if action not in ISSUE_TYPES[code][1]:
+        raise ChoiceError("That choice isn't available for this problem.")
+    if action == "edit":
+        parsed = names.parse_full_name(value or "", "first_first")
+        if [c for c, _ in parsed["issues"] if ISSUE_TYPES[c][0] == BLOCKER]:
+            raise ChoiceError("We still can't read that name safely. Try writing it like "
+                              "'Mr John Smith', 'Mr & Mrs Smith' or 'Smith Lettings Ltd'.")
+        return value
+    if action == "edit_value":
+        ok, norm, msg = contacts.check_field_value(code, value or "", config.settings()["phones"]["allow_test_ranges"])
+        if not ok:
+            raise ChoiceError(msg)
+        return norm
+    return None
+
+
+RuleChoices = list[tuple[str, list[tuple[str, str, str | None, str]], dict]]
+
+
+def rule_choices(db: DBSession, run_id: int, decisions: dict, code: str | None = None,
+                 fingerprints: set[str] | None = None) -> RuleChoices:
+    """Our rules' ready-to-apply recommendations for undecided values.
+    Returns [(code, [(fingerprint, action, value, reason)], counts per fingerprint)]."""
+    codes = [code] if code else list(db.scalars(select(Issue.code).where(Issue.run_id == run_id).distinct()))
+    out = []
+    for c in codes:
+        rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id))
+                          .where(Issue.run_id == run_id, Issue.code == c).group_by(Issue.fp)).all()
+        counts = {fp: n for fp, n, _ in rows}
+        ids = [i for fp, _, i in rows if (c, fp) not in decisions and (not fingerprints or fp in fingerprints)]
+        choices = []
+        for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))) if ids else []:
+            advice, _ = item_advice(c, iss.raw, iss.data, iss.context)
+            if not (advice and advice["apply_ready"]):
+                continue
+            try:  # also re-checks typed values; confirming a default still counts as "checked"
+                value = check_choice(c, advice["action"], advice.get("value"))
+            except ChoiceError:
+                continue
+            choices.append((iss.fp, advice["action"], value, advice["reason"]))
+        if choices:
+            out.append((c, choices, counts))
+    return out
 
 
 def item_advice(code: str, raw: str, data: dict | None, ctx: dict | None) -> tuple[dict | None, dict]:
@@ -229,6 +281,8 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
         rows = [r for r in rows if (code, r[0]) not in decisions]
     elif status == "decided":
         rows = [r for r in rows if (code, r[0]) in decisions]
+    elif status == "ai":
+        rows = [r for r in rows if decisions.get((code, r[0]), {}).get("source") == "ai"]
     if q.strip():
         needle = q.strip().casefold()
         hits = set(db.scalars(select(Issue.fp).where(Issue.run_id == run_id, Issue.code == code,
@@ -240,6 +294,8 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
     page_rows = rows[(page - 1) * page_size:(page - 1) * page_size + page_size]
     ids = [r[2] for r in page_rows]
     by_id = {i.id: i for i in db.scalars(select(Issue).where(Issue.id.in_(ids)))} if ids else {}
+    from .ai_review import latest_note
+    notes = latest_note(db, run_id, code, [r[0] for r in page_rows])
     items = []
     for fp, n, iid in page_rows:
         iss = by_id[iid]
@@ -248,7 +304,9 @@ def issue_values(db: DBSession, run_id: int, project_id: int, code: str, page: i
         items.append({"fingerprint": fp, "value": iss.raw, "records": n, "reference": iss.legacy_id, "row": iss.row,
                       "context": iss.context, "recommendation": advice, "previews": prev,
                       "decision": ({"action": d["action"], "label": messages.option_label(d["action"], code),
-                                    "value": d["value"]} if d else None)})
+                                    "value": d["value"], "source": d["source"], "reason": d["reason"]}
+                                   if d else None),
+                      "ai_note": notes.get(fp) if not d else None})
     all_records = sum(r[1] for r in rows)
     return {"items": items, "total": total, "page": page, "page_size": page_size,
             "title": messages.issue_title(code, all_records), "options": _option_list(code),

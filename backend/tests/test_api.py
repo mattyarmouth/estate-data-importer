@@ -528,3 +528,210 @@ def test_search_treats_percent_and_underscore_literally(client):
     assert client.get(f"/api/projects/{pid}/explain", params={"q": "%%"}).json() == []
     assert client.get(f"/api/projects/{pid}/explain", params={"q": "__"}).json() == []
     assert client.get(f"/api/projects/{pid}/explain", params={"q": "Taylor Grace"}).json()
+
+
+# ------------------------------------------------------------------ AI pass
+def _review_run(client, name):
+    pid = new_project(client, name)
+    fid = upload(client, pid, SAMPLE_CONTACTS)
+    work()
+    rid = client.post(f"/api/files/{fid}/runs", headers=H).json()["id"]
+    work()
+    return rid
+
+
+def test_ai_pass_is_off_without_an_api_key(client, monkeypatch):
+    from api import settings
+    monkeypatch.setattr(settings, "AI_API_KEY", "")
+    monkeypatch.setattr(settings, "AI_AVAILABLE", False)
+    rid = _review_run(client, "No AI")
+    st = client.get(f"/api/runs/{rid}/ai").json()
+    assert st["available"] is False and st["eligible"]["values"] > 0
+    r = client.post(f"/api/runs/{rid}/ai", headers=H)
+    assert r.status_code == 409 and "API key" in r.json()["detail"]
+
+
+def test_ai_pass_rules_first_then_only_safe_confident_ai_answers(client, monkeypatch):
+    import json as _json
+
+    from api import ai_review, settings
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+    sent = []
+
+    def fake(code, items):
+        sent.append((code, items))
+        out = []
+        for it in items:
+            c = it.get("contact") or {}
+            if code == "NAME_JUNK" and c.get("emails"):
+                # invents a name that isn't in the record -> must be refused by the guard
+                out.append({"id": it["id"], "action": "edit", "value": "Mr Zebedee Quux", "confidence": "high",
+                            "reason": "Guessing."})
+            elif code == "NAME_JUNK":
+                out.append({"id": it["id"], "action": "exclude", "value": None, "confidence": "high",
+                            "reason": "Not a real contact."})
+            elif code == "NAME_MISSING":
+                out.append({"id": it["id"], "action": "exclude", "value": None, "confidence": "medium",
+                            "reason": "Probably not needed."})
+            else:
+                out.append({"id": it["id"], "action": "leave_for_person", "value": None, "confidence": "low",
+                            "reason": "Not sure."})
+        return out, {"input_tokens": 1000, "output_tokens": 200}
+
+    monkeypatch.setattr(ai_review, "call_model", fake)
+    rid = _review_run(client, "AI customer")
+    before = client.get(f"/api/runs/{rid}/ai").json()
+    assert before["available"] and before["latest"] is None
+    aid = client.post(f"/api/runs/{rid}/ai", headers=H).json()["id"]
+    work()
+    ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
+    assert ov["id"] == aid and ov["status"] == "done" and ov["total"] == ov["done"] > 0
+    assert ov["by_rules"] > 0                                     # rules settled what they were sure of
+    groups = {g["code"]: g for g in ov["groups"]}
+    junk = groups["NAME_JUNK"]
+    # invented name refused; "leave out" only applied where there are no contact details
+    for ex in junk["left_examples"]:
+        assert ex["why_not"]
+    assert any("not found in the record" in (ex["why_not"] or "") or "phone number or email" in (ex["why_not"] or "")
+               for ex in junk["left_examples"])
+    # medium confidence is never acted on
+    assert groups["NAME_MISSING"]["by_ai"] == {} and groups["NAME_MISSING"]["left"] > 0
+    assert ov["left_by_ai"] > 0 and ov["cost_usd"] is not None
+
+    # the person sees the AI's suggestion and reason on what's left
+    vals = client.get(f"/api/runs/{rid}/issues/NAME_MISSING?status=undecided").json()["items"]
+    note = vals[0]["ai_note"]
+    assert note["reason"] == "Probably not needed." and not note["applied"] and note["suggestion"] == "Leave out"
+
+    # privacy: no notes, and phone numbers only as their last three digits
+    blob = _json.dumps([its for _, its in sent], ensure_ascii=False)
+    assert "notes" not in blob and "4111" not in blob
+    for _, its in sent:
+        for it in its:
+            for side in ("contact", "other"):
+                for p in (it.get(side) or {}).get("phones", []):
+                    assert p.startswith("…") and len(p) <= 4
+
+    # undo the AI's decisions only, then everything
+    if ov["by_ai"]:
+        assert "Undone" in client.post(f"/api/ai-runs/{aid}/undo", json={"which": "ai"}, headers=H).json()["message"]
+        assert client.get(f"/api/runs/{rid}/ai").json()["latest"]["ai_undone"]
+    client.post(f"/api/ai-runs/{aid}/undo", json={"which": "all"}, headers=H)
+    assert client.get(f"/api/runs/{rid}/ai").json()["latest"]["rules_undone"]
+
+
+def test_ai_answers_are_checked_like_a_persons(client, monkeypatch):
+    from api import ai_review, settings
+    from api.models import AiSuggestion
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+
+    def fake(code, items):
+        out = []
+        for it in items:
+            emails = (it.get("contact") or {}).get("emails") or []
+            if code == "NAME_TITLES_ONLY" and emails:
+                surname = emails[0].split("@")[0].split(".")[1].rstrip("0123456789").title()
+                out.append({"id": it["id"], "action": "edit", "value": f"Mr & Mrs {surname}", "confidence": "high",
+                            "reason": f"The email shows the surname is {surname}."})
+            elif code == "NAME_JUNK" and it["value"] == "test test":
+                out.append({"id": it["id"], "action": "exclude", "value": None, "confidence": "high",
+                            "reason": "A test record."})
+            elif code == "NAME_MISSING":
+                out.append({"id": it["id"], "action": "delete_everything", "value": None, "confidence": "high",
+                            "reason": "Not allowed."})
+            else:
+                out.append({"id": it["id"], "action": "leave_for_person", "value": None, "confidence": "low",
+                            "reason": "Not sure."})
+        return out, {"input_tokens": 10, "output_tokens": 10}
+
+    monkeypatch.setattr(ai_review, "call_model", fake)
+    rid = _review_run(client, "Checked AI")
+    client.post(f"/api/runs/{rid}/ai", headers=H)
+    work()
+    ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
+    groups = {g["code"]: g for g in ov["groups"]}
+    # confident, allowed, supported by the record -> applied (with the source and reason recorded)
+    assert groups["NAME_TITLES_ONLY"]["by_ai"] and groups["NAME_JUNK"]["by_ai"] == {"Leave out": 1}
+    decided = client.get(f"/api/runs/{rid}/issues/NAME_TITLES_ONLY?status=ai").json()["items"]
+    d = decided[0]["decision"]
+    assert d["source"] == "ai" and d["value"] == "Mr & Mrs Davies" and "Davies" in d["reason"]
+    with SessionLocal() as db:
+        bad = db.scalars(select(AiSuggestion).where(AiSuggestion.code == "NAME_MISSING",
+                                                    AiSuggestion.action.is_(None))).all()
+    assert bad and all(not s.applied and "isn't allowed" in s.not_applied_because for s in bad)
+    # an invalid typed value is refused by the same validator people use
+    from api.models import Issue
+    with SessionLocal() as db:
+        iss = db.scalars(select(Issue).where(Issue.run_id == rid)).first()
+    assert ai_review.guard("NAME_JUNK", "edit", "Mr Made Up", iss) is not None
+
+
+def test_ai_pass_survives_the_ai_service_failing(client, monkeypatch):
+    from api import ai_review, settings
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+
+    def down(code, items):
+        raise ConnectionError("service unavailable")
+
+    monkeypatch.setattr(ai_review, "call_model", down)
+    rid = _review_run(client, "AI down")
+    client.post(f"/api/runs/{rid}/ai", headers=H)
+    work()
+    ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
+    assert ov["status"] == "failed" and "couldn't reach the AI" in ov["error"]
+    assert ov["by_rules"] > 0 and ov["by_ai"] == 0                # rules still applied; nothing guessed
+
+
+def test_role_choices_must_be_real_contact_types():
+    import pytest
+
+    from api import services
+    assert services.check_choice("ROLE_UNKNOWN", "edit_value", "applicant") == "applicant"
+    with pytest.raises(services.ChoiceError):
+        services.check_choice("ROLE_UNKNOWN", "edit_value", "wizard")
+
+
+def test_ai_gets_first_go_at_safe_defaults_and_rules_still_apply_them_if_it_declines(client, monkeypatch):
+    from api import ai_review, settings
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+    seen_codes = set()
+
+    def unsure(code, items):
+        seen_codes.add(code)
+        return ([{"id": it["id"], "action": "leave_for_person", "value": None, "confidence": "low",
+                  "reason": "Not sure."} for it in items], {"input_tokens": 1, "output_tokens": 1})
+
+    monkeypatch.setattr(ai_review, "call_model", unsure)
+    rid = _review_run(client, "Fallback Ltd")
+    client.post(f"/api/runs/{rid}/ai", headers=H)
+    work()
+    ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
+    # values whose only rule answer was "keep both" / "keep as it is" were offered to the AI first...
+    assert "DUPLICATE_POSSIBLE" in seen_codes
+    # ...and because it declined, the safe default was applied by our rules - nothing extra left for people
+    dup = client.get(f"/api/runs/{rid}/issues/DUPLICATE_POSSIBLE?status=all").json()["items"]
+    assert dup and all(i["decision"] and i["decision"]["source"] in ("rule", "person") for i in dup)
+    groups = {g["code"]: g for g in ov["groups"]}
+    assert groups["DUPLICATE_POSSIBLE"]["left"] == 0 and groups["DUPLICATE_POSSIBLE"]["by_rules"]
+
+
+def test_a_retried_ai_pass_doesnt_duplicate_anything(client, monkeypatch):
+    from sqlalchemy import func as sfunc
+
+    from api import ai_review, settings
+    from api.models import AiRun, AiSuggestion, Decision
+    monkeypatch.setattr(settings, "AI_AVAILABLE", True)
+    monkeypatch.setattr(ai_review, "call_model", ai_review.fake_model)
+    rid = _review_run(client, "Retry Ltd")
+    aid = client.post(f"/api/runs/{rid}/ai", headers=H).json()["id"]
+    work()
+    with SessionLocal() as db:
+        first = (db.scalar(select(sfunc.count()).select_from(Decision).where(Decision.undone_at.is_(None))),
+                 db.scalar(select(sfunc.count()).select_from(AiSuggestion).where(AiSuggestion.ai_run_id == aid)))
+        groups = (db.get(AiRun, aid).rule_group, db.get(AiRun, aid).ai_group)
+        ai_review.run_pass(db, aid)          # as if the worker had restarted and run the job again
+        again = (db.scalar(select(sfunc.count()).select_from(Decision).where(Decision.undone_at.is_(None))),
+                 db.scalar(select(sfunc.count()).select_from(AiSuggestion).where(AiSuggestion.ai_run_id == aid)))
+        assert (db.get(AiRun, aid).rule_group, db.get(AiRun, aid).ai_group) == groups
+    assert again[0] == first[0]                      # no extra decisions
+    assert again[1] <= first[1]                      # suggestions recalculated, not stacked up

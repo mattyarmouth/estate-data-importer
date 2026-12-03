@@ -15,14 +15,12 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DBSession
 
 from engine import config, messages
-from engine.entities import contacts
 from engine.issues import ISSUE_TYPES
 from engine.profile import TARGETS, file_questions, validate_mapping
-from engine.rules import names
 
-from . import auth, jobs, services, settings
+from . import ai_review, auth, jobs, services, settings
 from .db import get_db, utcnow
-from .models import Decision, Export, Feedback, File, Issue, Project, Recipe, Run, User
+from .models import AiRun, Decision, Export, Feedback, File, Issue, Project, Recipe, Run, User
 
 router = APIRouter(prefix="/api")
 
@@ -380,20 +378,10 @@ NAME_CODES = {c for c in ISSUE_TYPES if c.startswith("NAME_")}
 
 def _check_choice(code: str, action: str, value: str | None) -> str | None:
     """Validate one choice; returns the value to store. Raises a plain-English 422 when it can't be used."""
-    if action not in ISSUE_TYPES[code][1]:
-        raise HTTPException(422, "That choice isn't available for this problem.")
-    if action == "edit":
-        parsed = names.parse_full_name(value or "", "first_first")
-        if [c for c, _ in parsed["issues"] if ISSUE_TYPES[c][0] == "blocker"]:
-            raise HTTPException(422, "We still can't read that name safely. Try writing it like "
-                                     "'Mr John Smith', 'Mr & Mrs Smith' or 'Smith Lettings Ltd'.")
-        return value
-    if action == "edit_value":
-        ok, norm, msg = contacts.check_field_value(code, value or "", config.settings()["phones"]["allow_test_ranges"])
-        if not ok:
-            raise HTTPException(422, msg)
-        return norm
-    return None
+    try:
+        return services.check_choice(code, action, value)
+    except services.ChoiceError as e:
+        raise HTTPException(422, str(e)) from None
 
 
 def _decision_message(code: str, action: str, records: int) -> str:
@@ -452,7 +440,10 @@ def decide(rid: int, body: DecisionIn, db: DBSession = Depends(get_db), user: Us
         raise HTTPException(422, "There's nothing left to decide here.")
     # A double-click or a second tab can send the same decision twice: don't record it again, or "Undo"
     # would appear to do nothing (the identical earlier decision would still apply).
-    fresh = [(fp, a, v) for fp, a, v in choices if existing.get((body.code, fp)) != {"action": a, "value": v}]
+    def same(fp: str, a: str, v: str | None) -> bool:
+        d = existing.get((body.code, fp))
+        return d is not None and d["action"] == a and d["value"] == v
+    fresh = [(fp, a, v) for fp, a, v in choices if not same(fp, a, v)]
     if not fresh:
         return {"group_id": None, "records": 0, "message": "That was already decided."}
     return _save_decisions(db, f, rid, body.code, fresh, counts, user, body.confirm)
@@ -473,27 +464,8 @@ def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession 
     if body.code and body.code not in ISSUE_TYPES:
         raise HTTPException(404, "Unknown problem type.")
     existing = services.active_decisions(db, f.project_id)
-    codes = [body.code] if body.code else list(db.scalars(select(Issue.code).where(Issue.run_id == rid).distinct()))
-    results = []
-    for code in codes:
-        rows = db.execute(select(Issue.fp, func.count(), func.min(Issue.id))
-                          .where(Issue.run_id == rid, Issue.code == code).group_by(Issue.fp)).all()
-        counts = {fp: n for fp, n, _ in rows}
-        wanted = set(body.fingerprints or [])
-        ids = [i for fp, _, i in rows if (code, fp) not in existing and (not wanted or fp in wanted)]
-        choices = []
-        for iss in db.scalars(select(Issue).where(Issue.id.in_(ids))) if ids else []:
-            advice, _ = services.item_advice(code, iss.raw, iss.data, iss.context)
-            if not (advice and advice["apply_ready"]):
-                continue
-            try:  # also re-checks typed values; confirming a default still counts as "checked"
-                value = _check_choice(code, advice["action"], advice.get("value"))
-            except HTTPException:
-                continue
-            choices.append((iss.fp, advice["action"], value))
-        if choices:
-            results.append((code, choices, counts))
-    total = sum(counts[fp] for _, ch, counts in results for fp, _, _ in ch)
+    results = services.rule_choices(db, rid, existing, body.code, set(body.fingerprints or []))
+    total = sum(counts[fp] for _, ch, counts in results for fp, _, _, _ in ch)
     if not total:
         raise HTTPException(422, "There are no recommendations left to apply here.")
     threshold = config.settings()["decisions"]["bulk_confirm_threshold"]
@@ -503,9 +475,9 @@ def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession 
             "message": f"This will apply our recommendation to {total:,} contacts. Are you sure?"})
     group = str(uuid.uuid4())
     for code, choices, counts in results:
-        for fp, action, value in choices:
+        for fp, action, value, reason in choices:
             db.add(Decision(project_id=f.project_id, code=code, fp=fp, action=action, value=value, group_id=group,
-                            records_affected=counts[fp], created_by=user.id))
+                            records_affected=counts[fp], created_by=user.id, source="rule", reason=reason))
     auth.audit(db, user.id, "recommendations.apply", f"run:{rid}", code=body.code, records=total, group=group)
     db.commit()
     return {"group_id": group, "records": total,
@@ -545,12 +517,12 @@ def decision_groups(rid: int, db: DBSession = Depends(get_db), user: User = Depe
     r = _run(db, rid)
     f = db.get(File, r.file_id)
     rows = db.execute(select(Decision.group_id, Decision.code, Decision.action, func.sum(Decision.records_affected),
-                             func.max(Decision.created_at))
+                             func.max(Decision.created_at), func.max(Decision.source))
                       .where(Decision.project_id == f.project_id, Decision.undone_at.is_(None))
                       .group_by(Decision.group_id, Decision.code, Decision.action)
                       .order_by(func.max(Decision.created_at).desc()).limit(20)).all()
     return [{"group_id": g, "title": messages.short_title(c), "choice": messages.option_label(a, c), "records": n,
-             "at": t.isoformat()} for g, c, a, n, t in rows]
+             "at": t.isoformat(), "source": src or "person"} for g, c, a, n, t, src in rows]
 
 
 @router.post("/decision-groups/{group_id}/undo")
@@ -563,6 +535,59 @@ def undo(group_id: str, db: DBSession = Depends(get_db), user: User = Depends(au
     auth.audit(db, user.id, "decision.undo", group_id)
     db.commit()
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ AI pass ("sort it for me")
+@router.get("/runs/{rid}/ai")
+def ai_status(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    r = _run(db, rid)
+    f = db.get(File, r.file_id)
+    values, records = ai_review.eligible(db, rid, services.active_decisions(db, f.project_id))
+    latest = db.scalar(select(AiRun).where(AiRun.run_id == rid).order_by(AiRun.id.desc()))
+    return {"available": settings.AI_AVAILABLE, "model": settings.AI_MODEL,
+            "eligible": {"values": values, "records": records},
+            "latest": ai_review.overview(db, latest) if latest else None}
+
+
+@router.post("/runs/{rid}/ai")
+def ai_start(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    r = _run(db, rid)
+    if r.status != "review":
+        raise HTTPException(409, "This file isn't ready for review yet.")
+    if not settings.AI_AVAILABLE:
+        raise HTTPException(409, "AI isn't set up on this server yet. Ask whoever looks after the server to add "
+                                 "an Anthropic API key.")
+    running = db.scalar(select(AiRun).where(AiRun.run_id == rid, AiRun.status.in_(["queued", "running"])))
+    if running:
+        return {"id": running.id}
+    ai = AiRun(run_id=rid, model=settings.AI_MODEL, created_by=user.id)
+    db.add(ai)
+    db.flush()
+    jobs.enqueue(db, "ai_review", ai_run_id=ai.id)
+    auth.audit(db, user.id, "ai.start", f"run:{rid}", ai_run=ai.id, model=settings.AI_MODEL)
+    db.commit()
+    return {"id": ai.id}
+
+
+class AiUndoIn(BaseModel):
+    which: str = Field(default="ai", pattern="^(ai|all)$")
+
+
+@router.post("/ai-runs/{aid}/undo")
+def ai_undo(aid: int, body: AiUndoIn, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    ai = db.get(AiRun, aid)
+    if not ai or ai.status in ("queued", "running"):
+        raise HTTPException(409, "That can't be undone right now.")
+    groups = [ai.ai_group] + ([ai.rule_group] if body.which == "all" else [])
+    rows = db.scalars(select(Decision).where(Decision.group_id.in_([g for g in groups if g]),
+                                             Decision.undone_at.is_(None))).all()
+    for d in rows:
+        d.undone_at = utcnow()
+    auth.audit(db, user.id, "ai.undo", f"ai_run:{aid}", which=body.which, decisions=len(rows))
+    db.commit()
+    n = sum(d.records_affected for d in rows)
+    return {"ok": True, "message": f"Undone – {n:,} contact{'s' if n != 1 else ''} need deciding again."
+            if n else "There was nothing left to undo."}
 
 
 # ------------------------------------------------------------------ export & results

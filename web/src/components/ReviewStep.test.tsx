@@ -25,12 +25,14 @@ const values = {
   total: 4, page: 1, page_size: 3, options: review.needs_decision[0].options, title: "t", description: "d", consequence: "c", field_kind: "name",
 };
 const leftout = { left_out: [], waiting: [], counts: { left_out: 0, waiting: 4 } };
+let aiStatus: any = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4 }, latest: null };
 const mapping = { columns: [{ name: "Fullname", filled: 98 }], targets: [{ id: "full_name", label: "Full name (all in one)" }], mapping: { Fullname: "full_name" }, rows: 100 };
 
 function setup(fetchImpl: (url: string, init?: RequestInit) => any) {
   globalThis.fetch = vi.fn(async (url: any, init?: any) => {
     const u = String(url);
-    const body = u.endsWith("/mapping") ? mapping : u.includes("/issues/NAME_JUNK") ? values : u.endsWith("/left-out") ? leftout : fetchImpl(u, init);
+    const body = u.endsWith("/mapping") ? mapping : u.includes("/issues/NAME_JUNK") ? values : u.endsWith("/left-out") ? leftout
+      : u.endsWith("/ai") && (!init || init.method !== "POST") ? aiStatus : fetchImpl(u, init);
     if (body instanceof Response) return body;
     return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   }) as any;
@@ -86,4 +88,29 @@ test("creating files with decisions outstanding warns first", async () => {
   setup((url) => (url.endsWith("/issues") ? review : []));
   await userEvent.click(await screen.findByRole("button", { name: "Create import files" }));
   expect(screen.getByRole("dialog", { name: "Some contacts still need a decision" })).toBeInTheDocument();
+});
+
+
+test("AI sorting: explains what it will do and what is sent, then shows an overview of what it did", async () => {
+  aiStatus = { available: true, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4 }, latest: null };
+  setup(() => review);
+  expect(await screen.findByRole("button", { name: "Sort 4 contacts for me" })).toBeInTheDocument();
+  expect(screen.getByText(/Phone numbers are shortened to their last 3 digits; notes and card numbers are never sent/)).toBeInTheDocument();
+  // the rules-only card is folded into the AI pass when AI is available
+  expect(screen.queryByRole("button", { name: /Apply all our recommendations/ })).not.toBeInTheDocument();
+  aiStatus = { ...aiStatus, eligible: { values: 0, records: 0 }, latest: {
+    id: 1, status: "done", error: null, model: "claude-sonnet-5-5", total: 3, done: 3, started_at: "2026-12-03T00:00:00Z",
+    finished_at: "2026-12-03T00:01:05Z", by_rules: 2, by_ai: 1, left_by_ai: 1,
+    still_waiting: { need_decision: 1, worth_checking: 0 }, ai_undone: false, rules_undone: false, cost_usd: 0.04,
+    groups: [{ code: "NAME_JUNK", title: "Not a real name", severity: "blocker", by_rules: { "Leave out": 2 }, by_ai: { "Type the correct name": 1 },
+      left: 1, ai_examples: [{ value: "TBC", fingerprint: "a", choice: "Type the correct name: Rebecca Baker", reason: "The email shows the name." }],
+      left_examples: [{ value: "Occupier", fingerprint: "b", suggestion: null, reason: "No evidence of a name.", why_not: "It wasn't sure." }] }] } };
+  await userEvent.click(screen.getByRole("button", { name: "Sort 4 contacts for me" }));
+  expect(await screen.findByRole("heading", { name: "What was sorted for you" })).toBeInTheDocument();
+  expect(screen.getByText(/cost about \$0\.04/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Not a real name/ }));
+  expect(screen.getByText("The email shows the name.")).toBeInTheDocument();
+  expect(screen.getByText(/No evidence of a name/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Undo the AI's decisions" })).toBeInTheDocument();
+  aiStatus = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4 }, latest: null };
 });

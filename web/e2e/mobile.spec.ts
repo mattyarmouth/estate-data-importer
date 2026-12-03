@@ -72,7 +72,9 @@ test("on a phone: upload, match columns, decide, and download without zooming or
   await expect(first).toBeInViewport();
 
   // decide everything by tapping
-  await page.getByRole("button", { name: /Apply all our recommendations/ }).tap();
+  await page.getByRole("button", { name: /contacts for me/ }).tap();
+  await expect(page.getByRole("heading", { name: "What was sorted for you" })).toBeVisible({ timeout: 30_000 });
+  await phoneChecks(page);
   await expect(bar).not.toContainText("0 of 5 decided");
   // leave out whatever is still waiting, one tap at a time (cards re-render after each decision, so retry)
   const left = page.locator('article[data-waiting="true"]');

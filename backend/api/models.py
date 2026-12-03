@@ -145,6 +145,8 @@ class Decision(Base):
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[dt.datetime] = mapped_column(TS, default=utcnow)
     undone_at: Mapped[dt.datetime | None] = mapped_column(TS, nullable=True)
+    source: Mapped[str] = mapped_column(String(10), default="person")  # person | rule | ai
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)     # why rules/AI chose this
     __table_args__ = (Index("ix_decisions_project_code_fp", "project_id", "code", "fp"),)
 
 
@@ -178,3 +180,40 @@ class AuditLog(Base):
     target: Mapped[str | None] = mapped_column(String(200), nullable=True)
     detail: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     at: Mapped[dt.datetime] = mapped_column(TS, default=utcnow, index=True)
+
+
+class AiRun(Base):
+    """One 'sort it for me' pass over a run's undecided values: our rules first, then AI for the judgement calls."""
+    __tablename__ = "ai_runs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("runs.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="queued")  # queued running done failed
+    model: Mapped[str] = mapped_column(String(60))
+    total: Mapped[int] = mapped_column(Integer, default=0)       # values the AI will look at
+    done: Mapped[int] = mapped_column(Integer, default=0)
+    rule_group: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    ai_group: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[dt.datetime] = mapped_column(TS, default=utcnow)
+    finished_at: Mapped[dt.datetime | None] = mapped_column(TS, nullable=True)
+
+
+class AiSuggestion(Base):
+    """What the AI said about one value - kept whether or not it was acted on, so people can see its reasoning."""
+    __tablename__ = "ai_suggestions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ai_run_id: Mapped[int] = mapped_column(ForeignKey("ai_runs.id"), index=True)
+    code: Mapped[str] = mapped_column(String(60))
+    fp: Mapped[str] = mapped_column(String(16))
+    records: Mapped[int] = mapped_column(Integer, default=1)
+    action: Mapped[str | None] = mapped_column(String(60), nullable=True)  # None = "leave for a person"
+    value: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[str] = mapped_column(String(10))   # high | medium | low
+    reason: Mapped[str] = mapped_column(Text)
+    applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    not_applied_because: Mapped[str | None] = mapped_column(Text, nullable=True)
+    fallback: Mapped[bool] = mapped_column(Boolean, default=False)  # our rules' safe default was used instead
+    __table_args__ = (Index("ix_ai_suggestions_run_code_fp", "ai_run_id", "code", "fp"),)

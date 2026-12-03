@@ -68,11 +68,28 @@ export type Review = {
   health: { ready: number; with_note: number; waiting: number; left_out: number; total: number };
   decisions: { total: number; decided: number };
 };
+export type AiNote = {
+  suggestion: string | null; action: string | null; value: string | null; confidence: "high" | "medium" | "low";
+  reason: string; applied: boolean; why_not: string | null;
+};
 export type ValueItem = {
   fingerprint: string; value: string; records: number; reference: string | null; row: number;
-  decision: { action: string; label: string; value: string | null } | null;
+  decision: { action: string; label: string; value: string | null; source: "person" | "rule" | "ai"; reason: string | null } | null;
   context: Context | null; recommendation: Advice | null; previews: Record<string, string>;
+  ai_note: AiNote | null;
 };
+export type AiGroup = {
+  code: string; title: string; severity: string; by_rules: Record<string, number>; by_ai: Record<string, number>; left: number;
+  ai_examples: { value: string; fingerprint: string; choice: string; reason: string }[];
+  left_examples: { value: string; fingerprint: string; suggestion: string | null; reason: string; why_not: string | null }[];
+};
+export type AiOverview = {
+  id: number; status: "queued" | "running" | "done" | "failed"; error: string | null; model: string; total: number; done: number;
+  started_at: string; finished_at: string | null; by_rules: number; by_ai: number; left_by_ai: number;
+  still_waiting: { need_decision: number; worth_checking: number }; ai_undone: boolean; rules_undone: boolean;
+  cost_usd: number | null; groups: AiGroup[];
+};
+export type AiStatus = { available: boolean; model: string; eligible: { values: number; records: number }; latest: AiOverview | null };
 export type ValuesPage = {
   items: ValueItem[]; total: number; page: number; page_size: number; options: Option[]; title: string;
   description: string; consequence: string; field_kind: "name" | "date" | "email" | "phone" | "postcode" | "role" | null;

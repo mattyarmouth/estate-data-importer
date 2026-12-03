@@ -21,3 +21,13 @@ JOB_MAX_ATTEMPTS = int(os.environ.get("JOB_MAX_ATTEMPTS", "3"))
 CSRF_HEADER = "x-requested-with"
 CSRF_VALUE = "importer"
 ALLOWED_EXTENSIONS = {".csv", ".tsv", ".txt", ".xlsx", ".xlsm"}
+
+# AI pass ("sort it for me"). Off unless an Anthropic API key is set on the server.
+AI_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
+AI_BATCH_SIZE = int(os.environ.get("AI_BATCH_SIZE", "25"))         # values per request
+AI_CONCURRENCY = int(os.environ.get("AI_CONCURRENCY", "4"))        # requests at once
+AI_MAX_VALUES = int(os.environ.get("AI_MAX_VALUES", "5000"))       # per pass, to cap time and cost
+# Browser tests only: a predictable stand-in for the AI, so the whole flow can be tested without an API key.
+AI_FAKE = os.environ.get("IMPORTER_FAKE_AI", "") == "1"
+AI_AVAILABLE = bool(AI_API_KEY) or AI_FAKE

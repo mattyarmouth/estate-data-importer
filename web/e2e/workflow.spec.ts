@@ -236,12 +236,48 @@ test("review workflow: contact details, recommendations with reasons, fixes, rev
   await expect(page.getByRole("status").filter({ hasText: "Brought back" })).toBeVisible();
   await checkScreen(page);
 
-  // apply every remaining recommendation in one go, then undo it from the toast
-  await page.getByRole("button", { name: /Apply all our recommendations/ }).click();
-  const toast = page.getByRole("status").filter({ hasText: "Applied our recommendation" });
-  await expect(toast).toBeVisible();
-  await toast.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Undone." })).toBeVisible();
+  // sort everything that's left in one go (rules, then AI), then undo the whole pass
+  await page.getByRole("button", { name: /contacts for me/ }).click();
+  await expect(page.getByRole("heading", { name: "What was sorted for you" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Undo everything from this pass" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(page.getByText(/Undone – .* need deciding again|nothing left to undo/)).toBeVisible();
+});
+
+test("AI sorting: rules first, then AI; an overview with reasons; check and undo the AI's decisions", async ({ page }) => {
+  await newProject(page, "AI sorted Ltd");
+  await uploadFile(page, "contacts_export.csv");
+  await page.getByRole("button", { name: "Start processing" }).click();
+  const start = page.getByRole("button", { name: /Sort [\d,]+ contacts for me/ });
+  await expect(start).toBeVisible();
+  await expect(page.getByText(/notes and card numbers are never sent/)).toBeVisible();
+  await checkScreen(page);
+  await start.click();
+  const overview = page.getByRole("region", { name: "What was sorted for you" });
+  await expect(overview).toBeVisible({ timeout: 30_000 });
+  await expect(overview.getByText("Sorted by our rules").first()).toBeVisible();
+  await checkScreen(page);
+
+  // per problem type: what the AI did and why, and what it left
+  await overview.getByRole("button", { name: /don't look like real names|Not a real name/ }).click();
+  await expect(overview.getByText("This is a test record, not a real contact.")).toBeVisible();
+  await expect(overview.getByText(/It wasn't sure enough to decide on its own/).first()).toBeVisible();
+  await overview.getByRole("button", { name: "Check the AI's decisions" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.getByRole("tab", { name: "By AI" })).toHaveAttribute("aria-selected", "true");
+  await expect(dlg.getByText(/Decided by AI: Leave out/)).toBeVisible();
+  await expect(dlg.getByText("Why the AI chose this:")).toBeVisible();
+  await checkScreen(page);
+  await dlg.getByRole("button", { name: "Close" }).click();
+
+  // what's left shows the AI's suggestion, and it can be used with one click
+  const junk = card(page, /don't look like real names|doesn't look like a real name/);
+  await expect(junk.getByText(/AI suggestion: Leave out/).first()).toBeVisible();
+
+  // undo just the AI's part
+  await overview.getByRole("button", { name: "Undo the AI's decisions" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(overview.getByText(/Undone – 1 contact need/)).toBeVisible();
 });
 
 test("review all: search, select several and act on them together", async ({ page }) => {

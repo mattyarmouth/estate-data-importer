@@ -20,6 +20,9 @@ def utcnow() -> dt.datetime:
 # Small additive migrations for databases created by an earlier version (safe to run every start).
 MIGRATIONS = [
     "ALTER TABLE issues ADD COLUMN IF NOT EXISTS context JSON",
+    "ALTER TABLE decisions ADD COLUMN IF NOT EXISTS source VARCHAR(10) DEFAULT 'person'",
+    "ALTER TABLE decisions ADD COLUMN IF NOT EXISTS reason TEXT",
+    "ALTER TABLE ai_suggestions ADD COLUMN IF NOT EXISTS fallback BOOLEAN DEFAULT false",
 ]
 
 

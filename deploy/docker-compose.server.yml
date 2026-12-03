@@ -10,9 +10,11 @@ services:
       MAX_UPLOAD_BYTES: "209715200"
       # Only Caddy can reach the app here, and Caddy overwrites any X-Forwarded-For a visitor sends.
       TRUSTED_PROXIES: "*"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}   # optional: turns on the AI pass (add it to .env)
   worker:
     environment:
       IMPORTER_ALLOW_TEST_PHONE_RANGES: ${TEST_MODE:-0}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   caddy:
     image: caddy:2
     ports: ["80:80", "443:443"]

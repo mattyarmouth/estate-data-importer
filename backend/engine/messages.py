@@ -224,7 +224,8 @@ def short_title(code: str) -> str:
     if code in REASON_TEXT:
         return REASON_TEXT[code]
     t = ISSUE_TEXT.get(code, ("Needs checking", ""))[0]
-    return t.replace("{n} ", "").replace("We couldn't tell", "Couldn't tell").strip().capitalize()
+    t = t.replace("{n} ", "").replace("We couldn't tell", "Couldn't tell").strip()
+    return t[:1].upper() + t[1:]  # capitalise the first letter only, so "UK" stays "UK"
 
 
 def option_label(option: str, code: str | None = None) -> str:

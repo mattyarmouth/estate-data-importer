@@ -102,7 +102,9 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
             <span className="rounded-md bg-amber-50 px-2 py-1 font-mono text-sm text-slate-900 ring-1 ring-amber-200">{item.value === "" ? "(blank)" : item.value}</span>
             {item.records > 1 && <span className="text-xs text-slate-600">same value on {item.records} contacts</span>}
             {decidedLabel && (
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">✓ Decided: {decidedLabel}</span>
+              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                ✓ {item.decision!.source === "ai" ? "Decided by AI" : item.decision!.source === "rule" ? "Decided by our rules" : "Decided"}: {decidedLabel}
+              </span>
             )}
           </div>
           {item.context && <ContactDetails c={item.context} />}
@@ -110,6 +112,23 @@ export function ItemRow({ item, options, code, kind, selectable, selected, onSel
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-2">
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Matches this contact</p>
               <ContactDetails c={item.context.other} compact />
+            </div>
+          )}
+          {item.decision?.reason && item.decision.source !== "person" && (
+            <p className={`rounded-lg px-3 py-2 text-sm ring-1 ${item.decision.source === "ai" ? "bg-violet-50 text-violet-950 ring-violet-200" : "bg-emerald-50 text-emerald-950 ring-emerald-200"}`}>
+              <span className="font-semibold">{item.decision.source === "ai" ? "Why the AI chose this:" : "Why:"}</span> {item.decision.reason}
+            </p>
+          )}
+          {item.ai_note && !item.decision && (
+            <div className="rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-950 ring-1 ring-violet-200">
+              <p>
+                <span className="font-semibold">{item.ai_note.suggestion ? `AI suggestion: ${item.ai_note.suggestion}.` : "The AI left this for you."}</span>{" "}
+                {item.ai_note.reason}{item.ai_note.why_not ? <span className="text-violet-800"> ({item.ai_note.why_not.replace(/\.$/, "")})</span> : null}
+              </p>
+              {item.ai_note.action && (item.ai_note.action !== "edit" && item.ai_note.action !== "edit_value" || item.ai_note.value) && (
+                <Button variant="secondary" className="mt-2 max-sm:w-full" disabled={busy}
+                  onClick={() => act(item.ai_note!.action!, item.ai_note!.value ?? undefined)}>Use the AI's suggestion</Button>
+              )}
             </div>
           )}
           {rec && !item.decision && (

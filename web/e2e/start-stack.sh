@@ -7,6 +7,7 @@ export DATA_DIR="${E2E_DATA_DIR:-/tmp/importer-e2e-data}"
 export STATIC_DIR="$ROOT/web/dist"
 export COOKIE_SECURE=false
 export IMPORTER_ALLOW_TEST_PHONE_RANGES=1
+export IMPORTER_FAKE_AI=1   # predictable stand-in for the AI (never set on a real server)
 export IMPORTER_CHUNK_SIZE=5000
 export JOB_STALE_SECONDS=6
 export WORKER_POLL_SECONDS=0.3

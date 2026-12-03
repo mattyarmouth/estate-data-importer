@@ -22,7 +22,7 @@ from engine.runner import ErrorBudgetExceeded, clear_rule_caches, export_run, pr
 
 from . import jobs, services
 from .db import SessionLocal, init_db, utcnow
-from .models import Export, File, Job, Project, Run
+from .models import AiRun, Export, File, Job, Project, Run
 
 log = logging.getLogger("worker")
 GENERIC_ERROR = ("Something went wrong while working on this file. We've recorded it. "
@@ -123,7 +123,13 @@ def handle_export(db, payload):
     db.commit()
 
 
-HANDLERS = {"profile": handle_profile, "process": handle_process, "export": handle_export}
+def handle_ai_review(db, payload):
+    from .ai_review import run_pass
+    run_pass(db, payload["ai_run_id"])
+
+
+HANDLERS = {"profile": handle_profile, "process": handle_process, "export": handle_export,
+            "ai_review": handle_ai_review}
 
 
 def _fail_job_target(db, job: Job, message: str):
@@ -136,6 +142,9 @@ def _fail_job_target(db, job: Job, message: str):
         run.status, run.error = "failed", message
         f = db.get(File, run.file_id)
         f.status, f.error = "failed", message
+    elif job.type == "ai_review":
+        ai = db.get(AiRun, p["ai_run_id"])
+        ai.status, ai.error, ai.finished_at = "failed", message, utcnow()
     elif job.type == "export":
         exp = db.get(Export, p["export_id"])
         exp.status, exp.error = "failed", message

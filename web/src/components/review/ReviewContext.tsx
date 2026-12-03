@@ -32,7 +32,7 @@ export function ReviewProvider({ runId, children }: { runId: number; children: R
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const refresh = useCallback(async () => {
-    await Promise.all(["review", "values", "groups", "leftout"].map((k) => qc.invalidateQueries({ queryKey: [k, runId] })));
+    await Promise.all(["review", "values", "groups", "leftout", "ai"].map((k) => qc.invalidateQueries({ queryKey: [k, runId] })));
   }, [qc, runId]);
 
   const post = useCallback(async (path: string, body: Record<string, unknown>, toastIt = true): Promise<Result> => {

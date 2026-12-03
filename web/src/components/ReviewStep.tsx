@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError, Review } from "../api/client";
+import { AiStatus, api, ApiError, Review } from "../api/client";
 import { Alert, Button, Card, Dialog, Spinner, plural } from "./ui";
 import { healthParts, Icon, Meter, MeterList, RankedBars, SegmentedBar, StatTile } from "./charts";
 import { ReviewProvider, useReview } from "./review/ReviewContext";
 import { IssueCard } from "./review/IssueCard";
 import { LeftOutPanel } from "./review/LeftOutPanel";
+import { AiPanel } from "./review/AiPanel";
 
 type MappingInfo = { columns: { name: string; filled: number }[]; targets: { id: string; label: string }[]; mapping: Record<string, string>; rows: number };
 
@@ -57,7 +58,8 @@ export default function ReviewStep(props: { runId: number; fileId: number; onExp
 
 function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId: number; onExportStarted: () => void }) {
   const review = useQuery({ queryKey: ["review", runId], queryFn: () => api<Review>(`/runs/${runId}/issues`) });
-  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<{ group_id: string; title: string; choice: string; records: number }[]>(`/runs/${runId}/decision-groups`) });
+  const groups = useQuery({ queryKey: ["groups", runId], queryFn: () => api<{ group_id: string; title: string; choice: string; records: number; source: string }[]>(`/runs/${runId}/decision-groups`) });
+  const ai = useQuery({ queryKey: ["ai", runId], queryFn: () => api<AiStatus>(`/runs/${runId}/ai`) });
   const { applyRecommendations, undo } = useReview();
   const [exportConfirm, setExportConfirm] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -120,7 +122,9 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
     <div className="space-y-8 max-sm:space-y-6 max-sm:pb-24">
       <Overview r={r} fileId={fileId} />
 
-      {recommendable > 0 && (
+      <AiPanel runId={runId} />
+
+      {recommendable > 0 && ai.data && !ai.data.available && (
         <Card className="flex flex-wrap items-center justify-between gap-4 border-sky-200 bg-sky-50">
           <div>
             <h2 className="text-lg font-semibold text-sky-950">We have a recommendation for {plural(recommendable, "contact", "contacts")}</h2>
@@ -175,7 +179,10 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
           <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
             {groups.data.slice(0, 8).map((g) => (
               <li key={g.group_id} className="flex items-center justify-between gap-2 px-4 py-2 text-sm sm:gap-4 sm:py-3">
-                <span><strong>{g.choice}</strong> · {g.title} ({plural(g.records, "contact", "contacts")})</span>
+                <span>
+                  {g.source !== "person" && <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${g.source === "ai" ? "bg-violet-100 text-violet-900" : "bg-emerald-100 text-emerald-900"}`}>{g.source === "ai" ? "AI" : "Rules"}</span>}
+                  <strong>{g.choice}</strong> · {g.title} ({plural(g.records, "contact", "contacts")})
+                </span>
                 <Button variant="ghost" onClick={() => undo(g.group_id)}>Undo</Button>
               </li>
             ))}

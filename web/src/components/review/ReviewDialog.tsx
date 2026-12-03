@@ -5,14 +5,15 @@ import { Button, Dialog, Spinner } from "../ui";
 import { ItemRow } from "./ItemRow";
 import { useReview } from "./ReviewContext";
 
-const TABS = [["undecided", "Waiting"], ["decided", "Decided"], ["all", "All"]] as const;
+const TABS = [["undecided", "Waiting"], ["decided", "Decided"], ["ai", "By AI"], ["all", "All"]] as const;
+type Tab = (typeof TABS)[number][0];
 
 /** Review every value in a problem group: filter, search, select several and act on them together. */
 export function ReviewDialog({ open, onClose, code, title, startTab = "undecided" }: {
-  open: boolean; onClose: () => void; code: string; title: string; startTab?: "undecided" | "decided" | "all";
+  open: boolean; onClose: () => void; code: string; title: string; startTab?: Tab;
 }) {
   const { runId, decide, applyRecommendations } = useReview();
-  const [tab, setTab] = useState<"undecided" | "decided" | "all">(startTab);
+  const [tab, setTab] = useState<Tab>(startTab);
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -53,7 +54,7 @@ export function ReviewDialog({ open, onClose, code, title, startTab = "undecided
         </form>
       </div>
       {/* Selection bar. Desktop: pinned to the top of the list. Phone: pinned to the bottom of the screen, within thumb reach. */}
-      {tab !== "decided" && d && d.items.length > 0 && (
+      {(tab === "undecided" || tab === "all") && d && d.items.length > 0 && (
         <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2 shadow-sm max-sm:top-auto max-sm:bottom-0 max-sm:order-last max-sm:-mx-4 max-sm:mb-0 max-sm:mt-3 max-sm:rounded-none max-sm:border-x-0 max-sm:border-b-0 max-sm:px-4 max-sm:pb-safe max-sm:shadow-[0_-4px_12px_rgba(15,23,42,0.08)]">
           <label className="flex min-h-11 items-center gap-2 px-1 text-sm sm:min-h-0">
             <input type="checkbox" className="h-5 w-5 sm:h-4 sm:w-4" checked={allOnPage}
@@ -75,12 +76,12 @@ export function ReviewDialog({ open, onClose, code, title, startTab = "undecided
       )}
       {error && <p role="alert" className="mb-2 text-sm text-red-700">{error}</p>}
       {data.isLoading && <Spinner />}
-      {d && d.items.length === 0 && <p className="py-6 text-center text-slate-600">{tab === "undecided" ? "Nothing waiting here." : "Nothing to show."}</p>}
+      {d && d.items.length === 0 && <p className="py-6 text-center text-slate-600">{tab === "undecided" ? "Nothing waiting here." : tab === "ai" ? "The AI hasn't decided any of these." : "Nothing to show."}</p>}
       {d && (
         <ul className="divide-y divide-slate-200">
           {d.items.map((it) => (
             <ItemRow key={it.fingerprint} item={it} options={d.options} code={code} kind={d.field_kind}
-              selectable={tab !== "decided" && !it.decision} selected={selected.has(it.fingerprint)} onSelect={(v) => toggle(it.fingerprint, v)} />
+              selectable={(tab === "undecided" || tab === "all") && !it.decision} selected={selected.has(it.fingerprint)} onSelect={(v) => toggle(it.fingerprint, v)} />
           ))}
         </ul>
       )}

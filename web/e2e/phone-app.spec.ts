@@ -162,3 +162,31 @@ test.describe("in dark mode", () => {
     await page.screenshot({ path: "test-results/phone-app-dark-review.png" });
   });
 });
+
+test("phone app switches between light and dark while open, and stays on the same screen", async ({ page, baseURL }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Use a different server" }).click();
+  await page.getByLabel("Email").fill(EMAIL);
+  await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel("Server").fill(baseURL!);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  const name = `Theme switch ${Date.now()}`;
+  await page.getByRole("button", { name: "New customer onboarding" }).click();
+  await page.getByLabel("Customer name").fill(name);
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("button", { name: "Upload a contacts file" })).toBeVisible();
+  const url = page.url();
+  const colour = () => page.getByText("Upload a contacts file").last().evaluate((e) => getComputedStyle(e).color);
+  const lightText = await colour();
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(colour).not.toBe(lightText);
+  await expect(page.getByRole("button", { name: "Upload a contacts file" })).toBeVisible();
+  expect(page.url()).toBe(url);
+  await check(page);
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(colour).toBe(lightText);
+  expect(page.url()).toBe(url);
+});

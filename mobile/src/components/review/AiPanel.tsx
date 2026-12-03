@@ -7,6 +7,7 @@ import { n, plural } from "@/shared/format";
 import { Alert, Button, C, Card, Confirm, ProgressBar, SplitBar, T, Tile, MONO } from "../ui";
 import { reviewHref } from "./IssueCard";
 import { afterDecision, qk } from "@/lib/queryKeys";
+import { themed } from "../theme";
 
 const MODEL_NAMES: Record<string, string> = {
   "claude-sonnet-5-5": "Claude Sonnet 5.5", "claude-haiku-5-5": "Claude Haiku 5.5", "claude-opus-5-5": "Claude Opus 5.5",
@@ -17,7 +18,7 @@ function duration(a: string, b: string | null) {
   const s = Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000));
   return s < 60 ? plural(s, "second", "seconds") : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
-const violetCard = { borderColor: C.violetLine, backgroundColor: C.violetSoft };
+const { violetCard } = themed(() => ({ violetCard: { borderColor: C.violetLine, backgroundColor: C.violetSoft } }));
 
 /** "Sort it for me": our rules, then AI for the judgement calls – with an overview of everything it did. */
 export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecisions: () => void }) {
@@ -37,7 +38,7 @@ export function AiPanel({ runId, onGoToDecisions }: { runId: number; onGoToDecis
       wasRunning.current = false;
       [qk.review(runId), qk.values(runId)].forEach((queryKey) => qc.invalidateQueries({ queryKey }));
     }
-  }, [running, latest, qc]);
+  }, [running, latest, qc, runId]);
 
   const start = async () => {
     setError(null); setStarting(true);

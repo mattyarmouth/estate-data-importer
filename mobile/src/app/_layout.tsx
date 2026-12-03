@@ -1,8 +1,8 @@
-import { useEffect, useRef } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Appearance, ScrollView, Text, View } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
-import { ErrorBoundaryProps, Href, Stack, useRouter } from "expo-router";
+import { ErrorBoundaryProps, Href, Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Observe, ObserveRoot } from "expo-observe";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -16,7 +16,7 @@ import { screenFor } from "@/lib/deepLink";
 import { reportCrash } from "@/lib/telemetry";
 import { UpdateChecker } from "@/components/UpdateBanner";
 import { Button, C, Loading, T } from "@/components/ui";
-import { IS_DARK } from "@/components/theme";
+import { applyScheme, isDark } from "@/components/theme";
 
 // Startup and per-screen timings, and crashes, go to the Expo project's Observe dashboard. No customer data:
 // only screen patterns (/files/[id]) and record numbers, never names or values.
@@ -52,9 +52,26 @@ function useOpenLinkAfterSignIn(signedIn: boolean) {
   }, [signedIn, router]);
 }
 
-function Navigator() {
+/** Where the person was, so the app can come back there after redrawing for light/dark. */
+let lastPath = "/";
+function useComeBackAfterRedraw(redrawn: boolean) {
+  const path = usePathname();
+  const router = useRouter();
+  const back = useRef(redrawn ? lastPath : null);
+  useEffect(() => { lastPath = path; }, [path]);
+  useEffect(() => {
+    const to = back.current;
+    back.current = null;
+    if (!to || to === "/") return;
+    const t = setTimeout(() => router.push(to as Href), 0);
+    return () => clearTimeout(t);
+  }, [router]);
+}
+
+function Navigator({ redrawn }: { redrawn: boolean }) {
   const { ready, signedIn } = useAuth();
   useOpenLinkAfterSignIn(signedIn);
+  useComeBackAfterRedraw(redrawn);
   if (!ready) return <Loading label="Starting…" />;
   return (
     <Stack screenOptions={{
@@ -94,6 +111,12 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 function RootLayout() {
+  // light/dark changed while open: new colours, then the screens are drawn again (and return to where you were)
+  const [redraws, setRedraws] = useState(0);
+  useEffect(() => {
+    const sub = Appearance.addChangeListener(({ colorScheme }) => { if (applyScheme(colorScheme)) setRedraws((n) => n + 1); });
+    return () => sub.remove();
+  }, []);
   useEffect(() => connectQueriesToDevice(), []);
   useEffect(() => clearDownloads(), []);
   return (
@@ -102,8 +125,8 @@ function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <LockProvider>
-            <StatusBar style={IS_DARK ? "light" : "dark"} />
-            <Navigator />
+            <StatusBar style={isDark() ? "light" : "dark"} />
+            <Navigator key={redraws} redrawn={redraws > 0} />
             <UpdateChecker />
           </LockProvider>
         </AuthProvider>

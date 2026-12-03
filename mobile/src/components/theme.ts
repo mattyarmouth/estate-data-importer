@@ -31,13 +31,43 @@ const DARK: Palette = {
   toast: "#e2e8f0", toastText: "#0f172a", toastGood: "#047857", toastBad: "#b91c1c", toastAction: "#92400e", footer: "rgba(21,31,48,0.97)", backdrop: "rgba(0,0,0,0.6)", shadow: "#000000",
 };
 
-/** Follows the phone's light/dark setting as the app opens (styles are made once, so a change applies next launch). */
-export const IS_DARK = Appearance.getColorScheme() === "dark";
-// …and keep the keyboard, switches and system dialogs on the same setting until then, so nothing is half-themed
-try { Appearance.setColorScheme(IS_DARK ? "dark" : "light"); } catch { /* not supported here */ }
-export const C: Palette = IS_DARK ? DARK : LIGHT;
+let dark = Appearance.getColorScheme() === "dark";
+/** The colours in use: follows the phone's light/dark setting, also when it changes while the app is open. */
+export const C: Palette = { ...(dark ? DARK : LIGHT) };
+export const isDark = () => dark;
 
-export const T = StyleSheet.create({
+const refreshers: (() => void)[] = [];
+/** Styles worked out from the colours once, and refreshed in place when light/dark changes (so every module
+ *  that holds them sees the new colours without being re-imported). */
+type Styles = Parameters<typeof StyleSheet.create>[0];
+export function themed<S extends Styles>(make: () => S & Styles): S {   // the same typing as StyleSheet.create
+  return themedObject(make);
+}
+/** The same, for any other object of colour-dependent values (e.g. button looks). */
+export function themedObject<O extends Record<string, object>>(make: () => O): O {
+  const out = make();
+  refreshers.push(() => {
+    const next = make();
+    for (const k of Object.keys(next) as (keyof O)[]) {
+      const target = out[k] as Record<string, unknown>;
+      for (const p of Object.keys(target)) delete target[p];
+      Object.assign(target, next[k]);
+    }
+  });
+  return out;
+}
+
+/** Switch to the phone's new setting. Returns true when the colours changed (the app then redraws). */
+export function applyScheme(scheme: string | null | undefined): boolean {
+  const next = scheme === "dark";
+  if (next === dark) return false;
+  dark = next;
+  Object.assign(C, next ? DARK : LIGHT);
+  refreshers.forEach((r) => r());
+  return true;
+}
+
+export const T = themed(() => ({
   h1: { fontSize: 24, fontWeight: "700", color: C.text },
   h2: { fontSize: 18, fontWeight: "600", color: C.text },
   h3: { fontSize: 16, fontWeight: "600", color: C.text },
@@ -47,5 +77,5 @@ export const T = StyleSheet.create({
   label: { fontSize: 11, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", color: C.faint },
   strong: { fontWeight: "600", color: C.text },
   mono: { fontFamily: MONO, fontSize: 14 },
-});
+}));
 

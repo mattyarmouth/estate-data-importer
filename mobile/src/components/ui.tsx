@@ -9,7 +9,7 @@ import { useIsLocked } from "@/lib/lockState";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { OfflineBanner } from "./OfflineBanner";
 
-import { C, MONO, T } from "./theme";
+import { C, MONO, T, themed, themedObject } from "./theme";
 import { UpdateBanner } from "./UpdateBanner";
 
 export { C, MONO, T };
@@ -69,12 +69,12 @@ export function Button({ title, onPress, variant = "primary", disabled, sub, sub
     </Pressable>
   );
 }
-const VARIANTS: Record<Variant, { box: ViewStyle; text: TextStyle; pressed: ViewStyle }> = {
+const VARIANTS = themedObject((): Record<Variant, { box: ViewStyle; text: TextStyle; pressed: ViewStyle }> => ({
   primary: { box: { backgroundColor: C.brand }, text: { color: C.onBrand }, pressed: { backgroundColor: C.brand, opacity: 0.85 } },
   secondary: { box: { backgroundColor: C.card, borderWidth: 1, borderColor: C.field }, text: { color: C.text }, pressed: { backgroundColor: C.lineSoft } },
   ghost: { box: { backgroundColor: "transparent" }, text: { color: C.brandDark }, pressed: { backgroundColor: C.brandLight } },
   danger: { box: { backgroundColor: C.danger }, text: { color: C.onBrand }, pressed: { backgroundColor: C.dangerPressed } },
-};
+}));
 
 export function Row({ children, style, wrap = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; wrap?: boolean }) {
   return <View style={[{ flexDirection: "row", flexWrap: wrap ? "wrap" : "nowrap", gap: 8, alignItems: "center" }, style]}>{children}</View>;
@@ -305,7 +305,7 @@ export function Divider() {
   return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: C.line }} />;
 }
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   card: { backgroundColor: C.card, borderRadius: 14, borderWidth: 1, padding: 16, gap: 10,
     shadowColor: C.shadow, shadowOpacity: 0.04, shadowRadius: 6, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   button: { minHeight: 46, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center", justifyContent: "center" },
@@ -332,4 +332,4 @@ const s = StyleSheet.create({
   sheetHead: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   option: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 14, paddingHorizontal: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.line },
-});
+}));

@@ -11,10 +11,11 @@ import { useLock } from "@/lib/lock";
 import { ObserveInteractiveMarker } from "expo-observe";
 import { qk } from "@/lib/queryKeys";
 
-const LIGHT: Record<string, { color: string; text: string }> = {
+/** read when drawn, so the colours follow light/dark */
+const lights = (): Record<string, { color: string; text: string }> => ({
   green: { color: C.good, text: "All done" }, amber: { color: C.warning, text: "Needs you" },
   red: { color: C.bad, text: "Problem" }, grey: { color: C.field, text: "Not started" },
-};
+});
 
 export default function Projects() {
   const router = useRouter();
@@ -66,7 +67,7 @@ export default function Projects() {
           <Text style={T.h2} accessibilityRole="header">{title as string}</Text>
           <View style={{ backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, overflow: "hidden" }}>
             {(items as ProjectSummary[]).map((p, i) => {
-              const l = LIGHT[p.completed ? "green" : p.light] ?? LIGHT.grey;
+              const l = lights()[p.completed ? "green" : p.light] ?? lights().grey;
               return (
                 <Pressable key={p.id} onPress={() => router.push(`/projects/${p.id}`)} accessibilityRole="link"
                   style={({ pressed }) => [{ padding: 16, flexDirection: "row", alignItems: "center", gap: 12 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.lineSoft }, pressed && { backgroundColor: C.lineSoft }]}>

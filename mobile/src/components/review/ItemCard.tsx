@@ -5,6 +5,7 @@ import { cap, isEdit, n, parseUkDate, ukDate } from "@/shared/format";
 import { itemHeader, suggestion } from "@/shared/review";
 import { Button, C, Checkbox, Select, T, MONO } from "../ui";
 import { useReview } from "./ReviewContext";
+import { themed } from "../theme";
 
 const ROLES = [["tenant", "Tenant"], ["landlord", "Landlord"], ["applicant", "Applicant"], ["buyer", "Buyer"],
   ["vendor", "Vendor"], ["guarantor", "Guarantor"], ["contractor", "Contractor"]].map(([id, label]) => ({ id, label }));
@@ -244,7 +245,7 @@ export function ItemCard({ item, options, code, kind, selectable, selected, onSe
 /** Long emails and references wrap instead of running off the screen (phones do this already; browsers need telling). */
 const wrapAnywhere = Platform.select<TextStyle>({ web: { overflowWrap: "anywhere" } as unknown as TextStyle, default: {} });
 
-const s = StyleSheet.create({
+const s = themed(() => ({
   card: { backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, gap: 12 },
   value: { ...wrapAnywhere, backgroundColor: C.amberSoft, borderWidth: 1, borderColor: C.amberLine, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4,
     fontFamily: MONO, fontSize: 15, fontWeight: "600", color: C.text, overflow: "hidden" },
@@ -257,4 +258,4 @@ const s = StyleSheet.create({
   cmpRow: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line, paddingVertical: 6, paddingHorizontal: 8, gap: 8 },
   cmpLabel: { width: 54 },
   cmpCell: { flex: 1, fontSize: 13, color: C.text, ...wrapAnywhere },
-});
+}));

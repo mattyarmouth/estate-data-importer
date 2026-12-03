@@ -38,7 +38,7 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
 
   const refresh = useCallback(async () => {
     await Promise.all(afterDecision(runId).map((queryKey) => qc.invalidateQueries({ queryKey })));
-  }, [qc]);
+  }, [qc, runId]);
 
   /** Show the change straight away on every list holding the items; the server's answer then confirms or undoes it.
    *  kind: a decision (one choice for the items, or every undecided one in the group with all_undecided),

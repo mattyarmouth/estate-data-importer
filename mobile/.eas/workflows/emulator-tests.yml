@@ -1,13 +1,15 @@
 # Runs the Maestro flows in .maestro in Expo's cloud: on Android emulators at normal text size and at the largest
 # text size (200%) to catch cut-off or unreachable buttons, and on an iPhone simulator (no Apple account needed).
-# Starts on every push to main once GitHub is linked to the Expo project (expo.dev → project → GitHub,
-# base directory "mobile"), or by hand: npx eas-cli workflow:run .eas/workflows/emulator-tests.yml
+# Starts on pushes to main that change the phone app (GitHub is linked to the Expo project, base directory
+# "mobile"), or by hand: npx eas-cli workflow:run .eas/workflows/emulator-tests.yml
 # Needs EAS environment variables MAESTRO_EMAIL and MAESTRO_PASSWORD (environment "preview") for a test sign-in.
 name: Phone emulator tests
 
 on:
   push:
     branches: ["main"]
+    # only when the phone app (or the code it shares with the website) changes – each run makes two builds
+    paths: ["mobile/**", "shared/**"]
   workflow_dispatch: {}
 
 jobs:

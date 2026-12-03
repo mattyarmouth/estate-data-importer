@@ -353,7 +353,7 @@ def get_issue_values(rid: int, code: str, page: int = 1, page_size: int = 25, on
         raise HTTPException(404, "Unknown problem type.")
     f = db.get(File, r.file_id)
     return services.issue_values(db, rid, f.project_id, code, max(1, page), min(max(1, page_size), 200),
-                                 only_undecided, status if status in ("all", "undecided", "decided") else "all",
+                                 only_undecided, status if status in ("all", "undecided", "decided", "ai") else "all",
                                  q[:100])
 
 

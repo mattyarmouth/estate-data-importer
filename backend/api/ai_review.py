@@ -74,8 +74,9 @@ AI_RULES: dict[str, dict[str, Any]] = {
         "actions": ["exclude", "edit"],
         "guide": "The name isn't a real name ('Occupier', 'TBC', 'test', a phone number...). If an email clearly "
                  "contains BOTH a first name and a surname (jane.smith@...), type the name as 'Jane Smith' (edit). "
-                 "Leave out ('exclude') only obvious test or dummy records ('test test', 'xxx', 'DO NOT USE'), or "
-                 "records with no email and no phone. Otherwise leave it for a person.",
+                 "Leave out ('exclude') only records marked as not to be used ('DO NOT USE', 'delete') or records "
+                 "with no email and no phone. A dummy-looking name ('test', 'xxx') on a contact with a phone or "
+                 "email may be a real person whose name was never typed in: leave it for a person.",
     },
     "NAME_MISSING": {
         "actions": ["edit", "exclude"],
@@ -145,7 +146,10 @@ AI_RULES: dict[str, dict[str, Any]] = {
 }
 
 _TITLES = {"mr", "mrs", "miss", "ms", "mx", "dr", "rev", "sir", "lady", "lord", "prof", "the"}
-_TEST_RECORD = re.compile(r"\b(test|dummy|xxx+|do not use|delete|sample)\b", re.IGNORECASE)
+# Only a record that SAYS it shouldn't be used may be left out while it still has a phone or email.
+# Dummy-looking names ('test', 'xxx') on a contact with a phone or email go to a person: it may be a
+# real tenant whose name was never typed in.
+_MARKED_UNUSABLE = re.compile(r"\b(do not use|don'?t use|delete|deleted|remove)\b", re.IGNORECASE)
 
 
 class AiNotConfigured(RuntimeError):
@@ -218,13 +222,17 @@ def prompt_for(code: str, items: list[dict]) -> str:
 
 # ------------------------------------------------------------------ calling Claude
 def fake_model(code: str, items: list[dict]) -> tuple[list[dict], dict]:
-    """Browser tests only (IMPORTER_FAKE_AI=1): obvious test records are left out, everything else is left for a
-    person with a medium-confidence suggestion - enough to exercise every part of the screen."""
+    """Browser tests only (IMPORTER_FAKE_AI=1): names are typed from the contact's own first.last email; everything
+    else is left for a person with a medium-confidence suggestion - enough to exercise every part of the screen."""
     out = []
     for it in items:
-        if code == "NAME_JUNK" and _TEST_RECORD.search(it.get("value") or ""):
-            out.append({"id": it["id"], "action": "exclude", "value": None, "confidence": "high",
-                        "reason": "This is a test record, not a real contact."})
+        emails = (it.get("contact") or {}).get("emails") or []
+        parts = re.sub(r"\d+", "", emails[0].split("@")[0]).split(".") if emails else []
+        if code in ("NAME_JUNK", "NAME_MISSING", "NAME_TITLES_ONLY") and len(parts) == 2 and all(parts):
+            first, last = (p.title() for p in parts)
+            name = f"{it['value']} {last}" if code == "NAME_TITLES_ONLY" else f"{first} {last}"
+            out.append({"id": it["id"], "action": "edit", "value": name, "confidence": "high",
+                        "reason": "The email shows the name."})
         else:
             out.append({"id": it["id"], "action": AI_RULES[code]["actions"][0], "value": None, "confidence": "medium",
                         "reason": "There isn't enough in the record to be sure."})
@@ -278,7 +286,7 @@ def guard(code: str, action: str, value: str | None, iss: Issue, records: int = 
             return f"The name it typed uses words not found in the record ({', '.join(sorted(unsupported))})."
     if action == "exclude" and code in ("NAME_JUNK", "NAME_MISSING", "NAME_TITLES_ONLY"):
         has_details = bool(ctx.get("emails") or ctx.get("phones"))
-        if has_details and not _TEST_RECORD.search(iss.raw or ""):
+        if has_details and not _MARKED_UNUSABLE.search(iss.raw or ""):
             return "This contact has a phone number or email, so a person should decide whether to leave it out."
     if action == "exclude" and code == "DUPLICATE_POSSIBLE":
         other = (ctx.get("other") or {}).get("name") or ""

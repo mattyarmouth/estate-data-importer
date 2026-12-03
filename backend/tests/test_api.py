@@ -639,6 +639,7 @@ def test_ai_answers_are_checked_like_a_persons(client, monkeypatch):
                 out.append({"id": it["id"], "action": "edit", "value": f"Mr & Mrs {surname}", "confidence": "high",
                             "reason": f"The email shows the surname is {surname}."})
             elif code == "NAME_JUNK" and it["value"] == "test test":
+                # has a phone and email, so leaving it out must be refused even though it looks like a test
                 out.append({"id": it["id"], "action": "exclude", "value": None, "confidence": "high",
                             "reason": "A test record."})
             elif code == "NAME_MISSING":
@@ -656,8 +657,13 @@ def test_ai_answers_are_checked_like_a_persons(client, monkeypatch):
     ov = client.get(f"/api/runs/{rid}/ai").json()["latest"]
     groups = {g["code"]: g for g in ov["groups"]}
     # confident, allowed, supported by the record -> applied (with the source and reason recorded)
-    assert groups["NAME_TITLES_ONLY"]["by_ai"] and groups["NAME_JUNK"]["by_ai"] == {"Leave out": 1}
+    assert groups["NAME_TITLES_ONLY"]["by_ai"] and groups["NAME_JUNK"]["by_ai"] == {}
+    assert any("phone number or email" in (e["why_not"] or "") for e in groups["NAME_JUNK"]["left_examples"])
     decided = client.get(f"/api/runs/{rid}/issues/NAME_TITLES_ONLY?status=ai").json()["items"]
+    # the "By AI" list holds only the AI's decisions - nothing undecided, nothing by rules or people
+    assert decided and all(i["decision"] and i["decision"]["source"] == "ai" for i in decided)
+    everything = client.get(f"/api/runs/{rid}/issues/NAME_MISSING?status=ai").json()["items"]
+    assert all(i["decision"] and i["decision"]["source"] == "ai" for i in everything)
     d = decided[0]["decision"]
     assert d["source"] == "ai" and d["value"] == "Mr & Mrs Davies" and "Davies" in d["reason"]
     with SessionLocal() as db:

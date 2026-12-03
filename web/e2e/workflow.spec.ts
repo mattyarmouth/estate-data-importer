@@ -260,13 +260,13 @@ test("AI sorting: rules first, then AI; an overview with reasons; check and undo
 
   // per problem type: what the AI did and why, and what it left
   await overview.getByRole("button", { name: /don't look like real names|Not a real name/ }).click();
-  await expect(overview.getByText("This is a test record, not a real contact.")).toBeVisible();
+  await expect(overview.getByText("The email shows the name.").first()).toBeVisible();
   await expect(overview.getByText(/It wasn't sure enough to decide on its own/).first()).toBeVisible();
   await overview.getByRole("button", { name: "Check the AI's decisions" }).click();
   const dlg = page.getByRole("dialog");
   await expect(dlg.getByRole("tab", { name: "By AI" })).toHaveAttribute("aria-selected", "true");
-  await expect(dlg.getByText(/Decided by AI: Leave out/)).toBeVisible();
-  await expect(dlg.getByText("Why the AI chose this:")).toBeVisible();
+  await expect(dlg.getByText(/Decided by AI: Type the correct name/).first()).toBeVisible();
+  await expect(dlg.getByText("Why the AI chose this:").first()).toBeVisible();
   await checkScreen(page);
   await dlg.getByRole("button", { name: "Close" }).click();
 
@@ -277,7 +277,7 @@ test("AI sorting: rules first, then AI; an overview with reasons; check and undo
   // undo just the AI's part
   await overview.getByRole("button", { name: "Undo the AI's decisions" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(overview.getByText(/Undone – 1 contact need/)).toBeVisible();
+  await expect(overview.getByText(/Undone – \d+ contacts? need/)).toBeVisible();
 });
 
 test("review all: search, select several and act on them together", async ({ page }) => {

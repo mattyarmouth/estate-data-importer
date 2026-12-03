@@ -30,6 +30,7 @@ class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=500)
     app: bool = False          # the phone app keeps the token itself instead of a cookie
+    device_name: str | None = Field(default=None, max_length=100)   # shown in "Signed-in devices"
 
 
 @router.post("/auth/login")
@@ -37,7 +38,8 @@ def login(body: LoginIn, request: Request, response: Response, db: DBSession = D
     ip = request.client.host if request.client else "unknown"
     if auth.too_many_attempts(db, body.email.strip().lower(), ip):
         raise HTTPException(429, "Too many sign-in attempts. Please wait 15 minutes and try again.")
-    token = auth.login(db, body.email, body.password, ip)
+    device = body.device_name if body.app else auth.browser_name(request.headers.get("user-agent", ""))
+    token = auth.login(db, body.email, body.password, ip, phone=body.app, device_name=device)
     if not token:
         raise HTTPException(401, "That email and password don't match. Please try again.")
     if body.app:
@@ -57,6 +59,21 @@ def logout(request: Request, response: Response, db: DBSession = Depends(get_db)
 @router.get("/auth/me")
 def me(user: User = Depends(auth.current_user)):
     return {"id": user.id, "email": user.email, "role": user.role}
+
+
+@router.get("/auth/devices")
+def list_devices(s=Depends(auth.current_session), db: DBSession = Depends(get_db)):
+    """Where this account is signed in: phones (30 days from last use) and browsers (8 hours)."""
+    return auth.devices(db, s.user_id, s.id)
+
+
+@router.delete("/auth/devices/{sid}")
+def sign_out_device(sid: int, s=Depends(auth.current_session), db: DBSession = Depends(get_db)):
+    if sid == s.id:
+        raise HTTPException(422, "To sign out here, use Sign out.")
+    if not auth.sign_out_device(db, s.user_id, sid):
+        raise HTTPException(404, "That sign-in has already ended.")
+    return {"ok": True, "message": "Signed out. That device will need the password to sign in again."}
 
 
 # ------------------------------------------------------------------ helpers
@@ -233,8 +250,7 @@ def upload_file(pid: int, file: UploadFile = UploadField(...),
 def get_file(fid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     f = _file(db, fid)
     out = _file_out(db, f)
-    p = db.get(Project, f.project_id)
-    out["project_name"] = p.name
+    out["project_name"] = _project(db, f.project_id).name
     return out
 
 
@@ -321,7 +337,7 @@ def start_run(fid: int, db: DBSession = Depends(get_db), user: User = Depends(au
     if unanswered:
         raise HTTPException(422, "Please answer every question first.")
     run = Run(file_id=f.id, created_by=user.id, mapping_version=f.mapping_version,
-              progress_total=f.profile["row_count"])
+              progress_total=(f.profile or {}).get("row_count", 0))
     db.add(run)
     db.flush()
     jobs.enqueue(db, "process", run_id=run.id)
@@ -342,7 +358,7 @@ def get_run(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth
 @router.get("/runs/{rid}/issues")
 def get_issues(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     if r.status != "review":
         raise HTTPException(409, "This file is still being processed.")
     return services.review_groups(db, r, f.project_id)
@@ -355,7 +371,7 @@ def get_issue_values(rid: int, code: str, page: int = 1, page_size: int = 25, on
     r = _run(db, rid)
     if code not in ISSUE_TYPES:
         raise HTTPException(404, "Unknown problem type.")
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     return services.issue_values(db, rid, f.project_id, code, max(1, page), min(max(1, page_size), 200),
                                  only_undecided, status if status in ("all", "undecided", "decided", "ai") else "all",
                                  q[:100])
@@ -420,7 +436,7 @@ def _save_decisions(db, f: File, rid: int, code: str, choices: list[tuple[str, s
 @router.post("/runs/{rid}/decisions")
 def decide(rid: int, body: DecisionIn, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     if body.code not in ISSUE_TYPES:
         raise HTTPException(422, "That choice isn't available for this problem.")
     existing = services.active_decisions(db, f.project_id)
@@ -467,7 +483,7 @@ def apply_recommendations(rid: int, body: ApplyRecommendationsIn, db: DBSession 
                           user: User = Depends(auth.current_user)):
     """Apply our recommended choice to every undecided value that has a concrete recommendation."""
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     if body.code and body.code not in ISSUE_TYPES:
         raise HTTPException(404, "Unknown problem type.")
     existing = services.active_decisions(db, f.project_id)
@@ -500,7 +516,7 @@ class ClearIn(BaseModel):
 def clear_decisions(rid: int, body: ClearIn, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     """'Bring back': forget the decision for these values so they need deciding again."""
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     rows = db.scalars(select(Decision).where(Decision.project_id == f.project_id, Decision.code == body.code,
                                              Decision.fp.in_(body.fingerprints), Decision.undone_at.is_(None))).all()
     if not rows:
@@ -515,14 +531,14 @@ def clear_decisions(rid: int, body: ClearIn, db: DBSession = Depends(get_db), us
 @router.get("/runs/{rid}/left-out")
 def get_left_out(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     return services.left_out(db, r, f.project_id)
 
 
 @router.get("/runs/{rid}/decision-groups")
 def decision_groups(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     rows = db.execute(select(Decision.group_id, Decision.code, Decision.action, func.sum(Decision.records_affected),
                              func.max(Decision.created_at), func.max(Decision.source))
                       .where(Decision.project_id == f.project_id, Decision.undone_at.is_(None))
@@ -548,7 +564,7 @@ def undo(group_id: str, db: DBSession = Depends(get_db), user: User = Depends(au
 @router.get("/runs/{rid}/ai")
 def ai_status(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     elig = ai_review.eligible(db, rid, services.active_decisions(db, f.project_id))
     latest = db.scalar(select(AiRun).where(AiRun.run_id == rid).order_by(AiRun.id.desc()))
     return {"available": settings.AI_AVAILABLE, "model": settings.AI_MODEL, "eligible": elig,
@@ -602,7 +618,7 @@ def start_export(rid: int, db: DBSession = Depends(get_db), user: User = Depends
     r = _run(db, rid)
     if r.status != "review":
         raise HTTPException(409, "This file isn't ready to export.")
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     running = db.scalar(select(Export).where(Export.run_id == rid, Export.status.in_(["queued", "running"])))
     if running:
         return {"id": running.id}
@@ -707,7 +723,7 @@ def explain_search(pid: int, q: str, db: DBSession = Depends(get_db), user: User
 @router.get("/runs/{rid}/records/{row}")
 def record(rid: int, row: int, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     r = _run(db, rid)
-    f = db.get(File, r.file_id)
+    f = _file(db, r.file_id)
     d = services.record_detail(db, r, f, row)
     if not d:
         raise HTTPException(404, "We couldn't find that record.")

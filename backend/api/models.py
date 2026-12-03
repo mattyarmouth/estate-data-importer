@@ -25,6 +25,9 @@ class Session(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[dt.datetime] = mapped_column(TS, default=utcnow)
     expires_at: Mapped[dt.datetime] = mapped_column(TS)
+    kind: Mapped[str] = mapped_column(String(10), default="browser")      # browser | phone
+    device_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    last_used_at: Mapped[dt.datetime | None] = mapped_column(TS, nullable=True)
 
 
 class LoginAttempt(Base):

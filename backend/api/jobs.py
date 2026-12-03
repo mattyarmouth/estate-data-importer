@@ -18,7 +18,7 @@ def enqueue(db: DBSession, type_: str, **payload) -> Job:
 
 
 def claim(db: DBSession, worker_id: str) -> Job | None:
-    if db.bind.dialect.name == "postgresql":
+    if db.get_bind().dialect.name == "postgresql":
         row = db.execute(text("""
             UPDATE jobs SET status='running', locked_by=:w, heartbeat_at=now(), started_at=now(),
                    attempts=attempts+1

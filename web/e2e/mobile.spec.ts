@@ -1,5 +1,5 @@
 import { Page } from "@playwright/test";
-import { card, checkScreen, expect, newProject, test, uploadFile } from "./helpers";
+import { card, checkScreen, expect, forgetSavedLayouts, newProject, test, uploadFile } from "./helpers";
 
 /** Nothing on the page may be wider than the screen (no sideways scrolling). */
 async function noSidewaysScroll(page: Page) {
@@ -35,6 +35,7 @@ async function phoneChecks(page: Page) {
 }
 
 test("on a phone: upload, match columns, decide, and download without zooming or sideways scrolling", async ({ page }) => {
+  forgetSavedLayouts();
   await newProject(page, "Phone customer");
   await phoneChecks(page);
   await expect(page.getByText("Drag the file here, or")).toBeHidden(); // phones can't drag files

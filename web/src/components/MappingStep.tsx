@@ -54,7 +54,7 @@ export default function MappingStep({ fileId, onDone, onCancel }: { fileId: numb
                 <td className="py-3 max-sm:block max-sm:p-0">
                   <label className="sr-only" htmlFor={`map-${c.name}`}>What the column {c.name} contains</label>
                   <select id={`map-${c.name}`} value={mapping[c.name] || "ignore"} onChange={(e) => setMapping({ ...mapping, [c.name]: e.target.value })}
-                    className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                    className="min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
                     {d.targets.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                   </select>
                 </td>

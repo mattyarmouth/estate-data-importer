@@ -21,7 +21,7 @@ from engine.readers import FileProblem
 from engine.runner import ErrorBudgetExceeded, clear_rule_caches, export_run, process_file
 
 from . import jobs, services
-from .db import SessionLocal, init_db, utcnow
+from .db import SessionLocal, get_or_fail, init_db, utcnow
 from .models import AiRun, Export, File, Job, Project, Run
 
 log = logging.getLogger("worker")
@@ -165,14 +165,14 @@ def run_one(worker_id: str) -> bool:
         hb.start()
         try:
             HANDLERS[job.type](db, job.payload)
-            job = db.get(Job, job.id)
+            job = get_or_fail(db, Job, job.id)
             job.status, job.finished_at = "done", utcnow()
             db.commit()
         except Exception as exc:  # noqa: BLE001 - any failure is recorded on the job and retried, never crashes the worker
             db.rollback()
             log.error("job %s failed: %s", job.id, type(exc).__name__)
             log.debug(traceback.format_exc())
-            job = db.get(Job, job.id)
+            job = get_or_fail(db, Job, job.id)
             if job.attempts >= jobs.settings.JOB_MAX_ATTEMPTS:
                 job.status, job.error, job.finished_at = "failed", type(exc).__name__, utcnow()
                 db.commit()

@@ -45,7 +45,22 @@ def too_many_attempts(db: DBSession, email: str, ip: str) -> bool:
     return by_address >= settings.LOGIN_MAX_ATTEMPTS_PER_IP
 
 
-def login(db: DBSession, email: str, password: str, ip: str) -> str | None:
+_TOUCH_EVERY = dt.timedelta(minutes=15)   # how often "last used" (and a phone's expiry) is written
+
+
+def browser_name(user_agent: str) -> str:
+    """'Chrome on Windows' – enough for someone to recognise their own sign-ins."""
+    ua = user_agent or ""
+    browser = next((n for k, n in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"),
+                                   ("Chrome/", "Chrome"), ("Safari/", "Safari")) if k in ua), "A browser")
+    system = next((n for k, n in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"),
+                                  ("Windows", "Windows"), ("Mac OS X", "Mac"), ("CrOS", "Chromebook"),
+                                  ("Linux", "Linux")) if k in ua), None)
+    return f"{browser} on {system}" if system else browser
+
+
+def login(db: DBSession, email: str, password: str, ip: str, *, phone: bool = False,
+          device_name: str | None = None) -> str | None:
     email = email.strip().lower()
     user = db.scalar(select(User).where(User.email == email))
     ok = False
@@ -54,13 +69,15 @@ def login(db: DBSession, email: str, password: str, ip: str) -> str | None:
     except (VerifyMismatchError, InvalidHashError):
         ok = False
     db.add(LoginAttempt(email=email, ip=ip, success=ok))
-    if not ok:
+    if not ok or user is None:
         db.commit()
         return None
     token = secrets.token_urlsafe(32)
-    db.add(Session(token_hash=_token_hash(token), user_id=user.id,
-                   expires_at=utcnow() + dt.timedelta(hours=settings.SESSION_HOURS)))
-    audit(db, user.id, "login")
+    life = dt.timedelta(days=settings.DEVICE_SESSION_DAYS) if phone else dt.timedelta(hours=settings.SESSION_HOURS)
+    name = (device_name or "").strip()[:100] or ("A phone" if phone else "A browser")
+    db.add(Session(token_hash=_token_hash(token), user_id=user.id, expires_at=utcnow() + life,
+                   kind="phone" if phone else "browser", device_name=name, last_used_at=utcnow()))
+    audit(db, user.id, "login", kind="phone" if phone else "browser", device=name)
     db.commit()
     return token
 
@@ -80,14 +97,49 @@ def request_token(request: Request) -> str | None:
     return request.cookies.get(COOKIE)
 
 
-def current_user(request: Request, db: DBSession = Depends(get_db)) -> User:
+def _aware(t: dt.datetime) -> dt.datetime:
+    return t.replace(tzinfo=t.tzinfo or dt.UTC)
+
+
+def current_session(request: Request, db: DBSession = Depends(get_db)) -> Session:
     token = request_token(request)
     if not token:
         raise HTTPException(401, "Please sign in.")
     s = db.scalar(select(Session).where(Session.token_hash == _token_hash(token)))
-    if not s or s.expires_at.replace(tzinfo=s.expires_at.tzinfo or dt.UTC) < utcnow():
+    now = utcnow()
+    if not s or _aware(s.expires_at) < now:
         raise HTTPException(401, "Your session has ended. Please sign in again.")
     user = db.get(User, s.user_id)
     if not user or not user.is_active:
         raise HTTPException(401, "Please sign in.")
+    if not s.last_used_at or now - _aware(s.last_used_at) > _TOUCH_EVERY:
+        s.last_used_at = now
+        if s.kind == "phone":   # a phone in use stays signed in; one left unused signs itself out
+            s.expires_at = now + dt.timedelta(days=settings.DEVICE_SESSION_DAYS)
+        db.commit()
+    return s
+
+
+def current_user(s: Session = Depends(current_session), db: DBSession = Depends(get_db)) -> User:
+    user = db.get(User, s.user_id)
+    if user is None:   # checked by current_session; kept so the type is never optional
+        raise HTTPException(401, "Please sign in.")
     return user
+
+
+def devices(db: DBSession, user_id: int, current_id: int) -> list[dict]:
+    rows = db.scalars(select(Session).where(Session.user_id == user_id, Session.expires_at > utcnow())
+                      .order_by(Session.last_used_at.desc().nullslast(), Session.created_at.desc())).all()
+    return [{"id": s.id, "kind": s.kind or "browser", "name": s.device_name or "A browser",
+             "signed_in_at": s.created_at.isoformat(), "last_used_at": (s.last_used_at or s.created_at).isoformat(),
+             "expires_at": s.expires_at.isoformat(), "current": s.id == current_id} for s in rows]
+
+
+def sign_out_device(db: DBSession, user_id: int, session_id: int) -> bool:
+    s = db.get(Session, session_id)
+    if not s or s.user_id != user_id:
+        return False
+    audit(db, user_id, "device_signed_out", target=str(session_id), kind=s.kind, device=s.device_name)
+    db.delete(s)
+    db.commit()
+    return True

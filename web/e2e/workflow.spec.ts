@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import { card, checkScreen, expect, FIX, newProject, test, uploadFile } from "./helpers";
+import { card, checkScreen, expect, FIX, forgetSavedLayouts, newProject, test, uploadFile } from "./helpers";
 
 const normaliseBatch = (csv: string) => csv.replace(/"[^"]*"\r\n/g, (m) => m).replace(/,"P\d+-F\d+-R\d+-\d+"\r\n/g, ',"BATCH"\r\n');
 
@@ -97,6 +97,7 @@ test("explain a record and report a problem", async ({ page }) => {
 });
 
 test("unknown layout: match columns, remember them, and the next file skips matching", async ({ page }) => {
+  forgetSavedLayouts();
   await newProject(page, "Swapped Ltd");
   await uploadFile(page, "swapped_name_columns.csv");
   await expect(page.getByRole("heading", { name: "Match the columns" })).toBeVisible();

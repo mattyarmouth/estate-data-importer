@@ -35,7 +35,7 @@ from engine import messages
 from engine.issues import BLOCKER, ISSUE_TYPES, PER_CONTACT
 
 from . import services, settings
-from .db import utcnow
+from .db import get_or_fail, utcnow
 from .models import AiRun, AiSuggestion, Decision, File, Issue, Run
 
 log = logging.getLogger("ai")
@@ -335,9 +335,9 @@ def explain_failure(exc: BaseException | None) -> str:
 
 def run_pass(db: DBSession, ai_run_id: int, model: Callable | None = None) -> None:
     ask = model or call_model
-    ai = db.get(AiRun, ai_run_id)
-    run = db.get(Run, ai.run_id)
-    project_id = db.get(File, run.file_id).project_id
+    ai = get_or_fail(db, AiRun, ai_run_id)
+    run = get_or_fail(db, Run, ai.run_id)
+    project_id = get_or_fail(db, File, run.file_id).project_id
     # A retried job (the worker restarted mid-pass) carries on: same decision groups, so one "undo" still
     # covers everything, and suggestions that weren't acted on are worked out again.
     db.execute(delete(AiSuggestion).where(AiSuggestion.ai_run_id == ai.id, AiSuggestion.applied.is_(False)))
@@ -464,8 +464,8 @@ def _record(db: DBSession, ai: AiRun, project_id: int, code: str, batch: list[tu
 
 # ------------------------------------------------------------------ overview
 def overview(db: DBSession, ai: AiRun) -> dict:
-    run = db.get(Run, ai.run_id)
-    project_id = db.get(File, run.file_id).project_id
+    run = get_or_fail(db, Run, ai.run_id)
+    project_id = get_or_fail(db, File, run.file_id).project_id
     rule_rows = db.scalars(select(Decision).where(Decision.group_id == ai.rule_group)).all() if ai.rule_group else []
     ai_rows = db.scalars(select(Decision).where(Decision.group_id == ai.ai_group)).all() if ai.ai_group else []
     sugg = db.scalars(select(AiSuggestion).where(AiSuggestion.ai_run_id == ai.id)).all()

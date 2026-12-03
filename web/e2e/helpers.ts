@@ -2,6 +2,7 @@ import { expect, Page, test as base } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export const FIX = (name: string) => path.join(HERE, "fixtures", name);
@@ -31,6 +32,13 @@ export async function newProject(page: Page, name = "Test customer") {
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("heading", { name: unique })).toBeVisible();
   return unique;
+}
+
+/** Each browser runs the same tests against one database, so a layout saved by an earlier run would make the
+ *  next one skip column matching. Tests that expect to match columns start by forgetting saved layouts. */
+export function forgetSavedLayouts() {
+  const url = process.env.E2E_DATABASE_URL || "postgresql+psycopg://postgres@localhost:5432/importer_e2e";
+  execFileSync("psql", ["-h", "localhost", "-U", "postgres", "-q", "-d", url.split("/").pop()!, "-c", "DELETE FROM recipes"]);
 }
 
 export async function uploadFile(page: Page, fixture: string) {

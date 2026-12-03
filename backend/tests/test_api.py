@@ -168,6 +168,83 @@ def test_phone_app_signs_in_with_a_bearer_token():
     assert "token" not in c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H).json()
 
 
+def test_phones_stay_signed_in_for_30_days_of_use_and_can_be_signed_out_from_the_website(monkeypatch):
+    from api import auth as auth_mod
+    from api.models import Session as Sess
+    c = TestClient(app)
+    with SessionLocal() as db:
+        db.execute(text("DELETE FROM login_attempts"))
+        db.execute(text("DELETE FROM sessions"))
+        db.commit()
+    phone = c.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True, "device_name": "Jo's Pixel 8"},
+                   headers=H).json()["token"]
+    ph = {**H, "Authorization": f"Bearer {phone}"}
+    web = TestClient(app)
+    web.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers={**H, "User-Agent":
+             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"})
+
+    listed = web.get("/api/auth/devices").json()
+    assert [(d["kind"], d["name"], d["current"]) for d in listed] in (
+        [("browser", "Chrome on Windows", True), ("phone", "Jo's Pixel 8", False)],
+        [("phone", "Jo's Pixel 8", False), ("browser", "Chrome on Windows", True)])
+    p = next(d for d in listed if d["kind"] == "phone")
+    days = (dt.datetime.fromisoformat(p["expires_at"]) - dt.datetime.fromisoformat(p["signed_in_at"])).days
+    assert days == 29 or days == 30                                         # phones: 30 days, browsers: 8 hours
+    b = next(d for d in listed if d["kind"] == "browser")
+    assert (dt.datetime.fromisoformat(b["expires_at"]) - dt.datetime.fromisoformat(b["signed_in_at"])).days == 0
+
+    # using the phone keeps it signed in: its 30 days restart from when it was last used
+    with SessionLocal() as db:
+        s = db.get(Sess, p["id"])
+        s.last_used_at = s.last_used_at - dt.timedelta(days=20)
+        s.expires_at = s.expires_at - dt.timedelta(days=20)
+        db.commit()
+    assert c.get("/api/auth/me", headers=ph).status_code == 200
+    with SessionLocal() as db:
+        s = db.get(Sess, p["id"])
+        assert auth_mod._aware(s.expires_at) > auth_mod.utcnow() + dt.timedelta(days=29)
+
+    # a phone not used for 30 days is signed out
+    with SessionLocal() as db:
+        s = db.get(Sess, p["id"])
+        s.expires_at = auth_mod.utcnow() - dt.timedelta(minutes=1)
+        db.commit()
+    assert c.get("/api/auth/me", headers=ph).status_code == 401
+    assert all(d["kind"] != "phone" for d in web.get("/api/auth/devices").json())
+
+    # a lost phone is signed out from the website
+    phone = c.post("/api/auth/login", json={"email": EMAIL, "password": PW, "app": True}, headers=H).json()["token"]
+    ph = {**H, "Authorization": f"Bearer {phone}"}
+    lost = next(d for d in web.get("/api/auth/devices").json() if d["kind"] == "phone")
+    assert lost["name"] == "A phone"
+    cur = next(d for d in web.get("/api/auth/devices").json() if d["current"])
+    assert web.delete(f"/api/auth/devices/{cur['id']}", headers=H).status_code == 422   # not this one, from here
+    assert web.delete(f"/api/auth/devices/{lost['id']}").status_code == 403              # needs the CSRF header
+    assert "Signed out" in web.delete(f"/api/auth/devices/{lost['id']}", headers=H).json()["message"]
+    assert c.get("/api/auth/me", headers=ph).status_code == 401
+    assert web.delete(f"/api/auth/devices/{lost['id']}", headers=H).status_code == 404
+
+    # nobody can see or end someone else's sign-ins
+    with SessionLocal() as db:
+        other = User(email="someone.else@example.com", password_hash=hash_password("another long password"))
+        db.add(other)
+        db.commit()
+    them = TestClient(app)
+    them.post("/api/auth/login", json={"email": "someone.else@example.com", "password": "another long password"}, headers=H)
+    mine = {d["id"] for d in web.get("/api/auth/devices").json()}
+    theirs = {d["id"] for d in them.get("/api/auth/devices").json()}
+    assert mine and theirs and not (mine & theirs)
+    assert them.delete(f"/api/auth/devices/{next(iter(mine))}", headers=H).status_code == 404
+
+
+def test_browser_names():
+    from api.auth import browser_name
+    assert browser_name("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit Version/18.0 Mobile Safari/604.1") == "Safari on iPhone"
+    assert browser_name("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Gecko/20100101 Firefox/133.0") == "Firefox on Mac"
+    assert browser_name("Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 Edg/131.0") == "Edge on Windows"
+    assert browser_name("") == "A browser"
+
+
 def test_phone_app_download(client, tmp_path, monkeypatch):
     from api import settings as st
     monkeypatch.setattr(st, "DATA_DIR", tmp_path)

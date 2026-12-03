@@ -1,7 +1,7 @@
 import datetime as dt
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from . import settings
 
@@ -11,6 +11,14 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False, future=True)
 
 class Base(DeclarativeBase):
     pass
+
+
+def get_or_fail[T](db: Session, model: type[T], ident: object) -> T:
+    """For rows that must exist (they were just read, or are referenced by a foreign key)."""
+    obj = db.get(model, ident)
+    if obj is None:
+        raise LookupError(f"{model.__name__} {ident} is missing")
+    return obj
 
 
 def utcnow() -> dt.datetime:
@@ -23,6 +31,9 @@ MIGRATIONS = [
     "ALTER TABLE decisions ADD COLUMN IF NOT EXISTS source VARCHAR(10) DEFAULT 'person'",
     "ALTER TABLE decisions ADD COLUMN IF NOT EXISTS reason TEXT",
     "ALTER TABLE ai_suggestions ADD COLUMN IF NOT EXISTS fallback BOOLEAN DEFAULT false",
+    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS kind VARCHAR(10) DEFAULT 'browser'",
+    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS device_name VARCHAR(100)",
+    "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ",
 ]
 
 

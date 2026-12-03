@@ -95,7 +95,7 @@ function ValueEditor({ kind, initial, onSave, onCancel, label }: {
     setError(await onSave(value));
     setBusy(false);
   };
-  const inputCls = "w-full rounded-lg border border-slate-300 px-3 py-2";
+  const inputCls = "min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2";
   return (
     <form onSubmit={submit} className="mt-3 rounded-lg bg-slate-50 p-3">
       <label htmlFor={id} className="mb-1 block text-sm font-medium">{kind === "name" ? "Correct name" : label}</label>

@@ -206,7 +206,7 @@ def test_repeated_headers_and_blank_rows_skipped():
     p = profile_file(TORTURE / "repeated_headers_blank_rows.csv")
     assert p["row_count"] == 10
     assert p["stats"]["repeated_headers"] == 1 and p["stats"]["blank_rows"] == 2
-    assert any("headings appear again" in w for w in p["warnings"])
+    assert any("headings appear" in w for w in p["warnings"])
 
 
 def test_extra_columns_kept_in_notes(tmp_path):

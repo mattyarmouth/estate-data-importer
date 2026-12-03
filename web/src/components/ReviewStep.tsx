@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AiStatus, api, ApiError, Review } from "../api/client";
+import { AiStatus, api, ApiError, IssueGroup, Review } from "../api/client";
 import { Alert, Button, Card, Dialog, Spinner, plural } from "./ui";
 import { healthParts, Icon, Meter, MeterList, RankedBars, SegmentedBar, StatTile } from "./charts";
 import { ReviewProvider, useReview } from "./review/ReviewContext";
@@ -36,12 +36,21 @@ function Overview({ r, fileId }: { r: Review; fileId: number }) {
         className="flex min-h-11 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 sm:hidden">
         {charts ? "Hide the charts" : "Show the charts"}<span aria-hidden>{charts ? "▴" : "▾"}</span>
       </button>
-      <div id="overview-charts" className={`${charts ? "grid" : "hidden"} gap-4 sm:grid lg:grid-cols-5`}>
-        <Card className="lg:col-span-3">
-          <h3 className="font-semibold">Where every contact stands</h3>
-          <p className="mb-4 mt-1 text-sm text-slate-600">"With a note" means something we couldn't use was kept in the contact's notes instead of being lost.</p>
-          <SegmentedBar title="Where every contact stands" parts={healthParts(h)} total={h.total} />
-        </Card>
+      <div id="overview-charts" className={`${charts ? "grid" : "hidden"} items-start gap-4 sm:grid lg:grid-cols-5`}>
+        <div className="space-y-4 lg:col-span-3">
+          <Card>
+            <h3 className="font-semibold">Where every contact stands</h3>
+            <p className="mb-4 mt-1 text-sm text-slate-600">"With a note" means something we couldn't use was kept in the contact's notes instead of being lost.</p>
+            <SegmentedBar title="Where every contact stands" parts={healthParts(h)} total={h.total} />
+          </Card>
+          {r.changes.length > 0 && (
+            <Card>
+              <h3 className="font-semibold">What we tidied up automatically</h3>
+              <p className="mb-4 mt-1 text-sm text-slate-600">Contacts each kind of change was made to. Only changes we can prove are safe are made automatically.</p>
+              <RankedBars title="What we tidied up automatically" items={r.changes.map((c) => ({ label: c.text, value: c.count }))} />
+            </Card>
+          )}
+        </div>
         <Card className="lg:col-span-2">
           <h3 className="font-semibold">How complete each column is</h3>
           <p className="mb-4 mt-1 text-sm text-slate-600">Share of rows with something filled in.</p>
@@ -49,6 +58,21 @@ function Overview({ r, fileId }: { r: Review; fileId: number }) {
         </Card>
       </div>
     </section>
+  );
+}
+
+/** Problem types that are fully decided, folded into one short list under the ones still waiting. */
+function DoneList({ groups, info = false }: { groups: IssueGroup[]; info?: boolean }) {
+  if (!groups.length) return null;
+  return (
+    <div className="rounded-xl border border-emerald-200 bg-white shadow-sm">
+      <p className="border-b border-emerald-100 px-4 py-2.5 text-sm font-semibold text-emerald-900 sm:px-5">
+        {info ? "Checked" : "Decided"} – {plural(groups.length, "problem type", "problem types")}
+      </p>
+      <div className="divide-y divide-slate-100">
+        {groups.map((g) => <IssueCard key={g.code} group={g} info={info} />)}
+      </div>
+    </div>
   );
 }
 
@@ -138,7 +162,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
       <section aria-labelledby="needs">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 id="needs" className="text-lg font-semibold">Needs your decision</h2>
+            <h2 id="needs" className="scroll-mt-4 text-lg font-semibold">Needs your decision</h2>
             <p className="text-sm text-slate-600">These contacts won't be imported until you decide.</p>
           </div>
           {r.decisions.total > 0 && (
@@ -148,7 +172,7 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
         {waitingGroups.length === 0 && <Alert kind="success">Nothing is waiting for you. You can create the import files.</Alert>}
         <div className="space-y-4">
           {waitingGroups.map((g) => <IssueCard key={g.code} group={g} />)}
-          {doneGroups.map((g) => <IssueCard key={g.code} group={g} />)}
+          <DoneList groups={doneGroups} />
         </div>
       </section>
 
@@ -158,20 +182,12 @@ function ReviewBody({ runId, fileId, onExportStarted }: { runId: number; fileId:
           <p className="mb-3 text-sm text-slate-600">These contacts will be imported either way. Nothing is lost – anything we couldn't use is kept in the contact's notes – but you can fix values or follow our recommendation.</p>
           <div className="space-y-4">
             {infoWaiting.map((g) => <IssueCard key={g.code} group={g} info />)}
-            {infoDone.map((g) => <IssueCard key={g.code} group={g} info />)}
+            <DoneList groups={infoDone} info />
           </div>
         </section>
       )}
 
       <LeftOutPanel />
-
-      {r.changes.length > 0 && (
-        <section aria-labelledby="changes">
-          <h2 id="changes" className="mb-1 text-lg font-semibold">What we tidied up automatically</h2>
-          <p className="mb-3 text-sm text-slate-600">Number of contacts each kind of change was made to. Only changes we can prove are safe are made automatically.</p>
-          <Card><RankedBars title="What we tidied up automatically" items={r.changes.map((c) => ({ label: c.text, value: c.count }))} /></Card>
-        </section>
-      )}
 
       {groups.data && groups.data.length > 0 && (
         <section aria-labelledby="recent">

@@ -272,7 +272,8 @@ test("AI sorting: rules first, then AI; an overview with reasons; check and undo
 
   // what's left shows the AI's suggestion, and it can be used with one click
   const junk = card(page, /don't look like real names|doesn't look like a real name/);
-  await expect(junk.getByText(/AI suggestion: Leave out/).first()).toBeVisible();
+  await expect(junk.getByText(/AI suggests( instead)?: Leave out/).first()).toBeVisible();
+  await expect(junk.getByRole("button", { name: /AI.s suggestion/ }).first()).toBeVisible();
 
   // undo just the AI's part
   await overview.getByRole("button", { name: "Undo the AI's decisions" }).click();

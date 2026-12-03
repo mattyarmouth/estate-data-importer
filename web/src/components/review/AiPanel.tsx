@@ -14,7 +14,7 @@ const n = (x: number) => x.toLocaleString("en-GB");
 function duration(a: string, b: string | null) {
   if (!b) return "";
   const s = Math.max(1, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 1000));
-  return s < 60 ? `${s} seconds` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  return s < 60 ? plural(s, "second", "seconds") : `${Math.floor(s / 60)} min ${s % 60} s`;
 }
 
 /** "Sort it for me": our rules, then AI for the judgement calls - with an overview of everything it did. */
@@ -69,7 +69,8 @@ export function AiPanel({ runId }: { runId: number }) {
   return (
     <div className="space-y-4">
       {latest && <AiOverviewCard ov={latest} runId={runId} modelName={modelName} />}
-      {eligible.values > 0 && (
+      {/* After a pass, only offer another one when there's something the AI hasn't already looked at. */}
+      {eligible.values > 0 && (!latest || latest.status === "failed" || eligible.new_values > 0) && (
         available ? (
           <Card className="border-violet-200 bg-violet-50/60">
             <div className="flex flex-wrap items-start justify-between gap-4">
@@ -160,6 +161,15 @@ function AiOverviewCard({ ov, runId, modelName }: { ov: AiOverview; runId: numbe
               { key: "ai", label: "Sorted by AI", value: ov.ai_undone ? 0 : ov.by_ai, color: COLORS.info, icon: Icon.sparkle },
               { key: "left", label: "Still for you", value: left, color: COLORS.warning, icon: Icon.wait },
             ].filter((p) => p.value > 0)} />
+          </div>
+        )}
+
+        {ov.still_waiting.need_decision > 0 && (
+          <div className="mt-4">
+            <Button variant="secondary" className="max-sm:w-full"
+              onClick={() => document.getElementById("needs")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+              Go to the {plural(ov.still_waiting.need_decision, "contact", "contacts")} still to decide ↓
+            </Button>
           </div>
         )}
 

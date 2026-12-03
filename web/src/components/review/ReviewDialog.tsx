@@ -78,7 +78,7 @@ export function ReviewDialog({ open, onClose, code, title, startTab = "undecided
       {data.isLoading && <Spinner />}
       {d && d.items.length === 0 && <p className="py-6 text-center text-slate-600">{tab === "undecided" ? "Nothing waiting here." : tab === "ai" ? "The AI hasn't decided any of these." : "Nothing to show."}</p>}
       {d && (
-        <ul className="divide-y divide-slate-200">
+        <ul className="space-y-3">
           {d.items.map((it) => (
             <ItemRow key={it.fingerprint} item={it} options={d.options} code={code} kind={d.field_kind}
               selectable={(tab === "undecided" || tab === "all") && !it.decision} selected={selected.has(it.fingerprint)} onSelect={(v) => toggle(it.fingerprint, v)} />

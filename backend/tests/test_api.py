@@ -552,6 +552,7 @@ def test_ai_pass_is_off_without_an_api_key(client, monkeypatch):
     # the "need your decision" count matches the overview tile (each contact counted once)
     review = client.get(f"/api/runs/{rid}/issues").json()
     assert e["need_decision"] == review["health"]["waiting"]
+    assert e["new_values"] == e["values"]                         # the AI hasn't looked at anything yet
     r = client.post(f"/api/runs/{rid}/ai", headers=H)
     assert r.status_code == 409 and "API key" in r.json()["detail"]
 
@@ -602,6 +603,9 @@ def test_ai_pass_rules_first_then_only_safe_confident_ai_answers(client, monkeyp
     # medium confidence is never acted on
     assert groups["NAME_MISSING"]["by_ai"] == {} and groups["NAME_MISSING"]["left"] > 0
     assert ov["left_by_ai"] > 0 and ov["cost_usd"] is not None
+    # what's left has all been looked at, so another pass isn't offered for it
+    elig = client.get(f"/api/runs/{rid}/ai").json()["eligible"]
+    assert elig["values"] > 0 and elig["new_values"] == 0
 
     # the person sees the AI's suggestion and reason on what's left
     vals = client.get(f"/api/runs/{rid}/issues/NAME_MISSING?status=undecided").json()["items"]

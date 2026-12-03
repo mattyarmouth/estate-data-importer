@@ -32,7 +32,7 @@ export function LeftOutPanel() {
             {rows.slice(0, SHOW).map((r) => (
               <li key={r.row} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900">{r.name || "(no name)"} <span className="font-normal text-slate-600">· Ref {r.reference} · row {r.row}</span></p>
+                  <p className="font-medium text-slate-900">{r.name || "(no name)"} <span className="font-normal text-slate-600">· Ref {r.reference ?? "–"} · row {r.row.toLocaleString("en-GB")}</span></p>
                   <p className="text-slate-600">{r.reason}</p>
                 </div>
                 {tab === "left_out" && (

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, setUnauthorisedHandler } from "./api/client";
 import { Spinner } from "./components/ui";
 import FeedbackButton from "./components/FeedbackButton";
+import UpdateBanner from "./components/UpdateBanner";
 import LoginPage from "./pages/LoginPage";
 // Pages load on demand, so the sign-in screen only downloads what it needs.
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
@@ -22,6 +23,7 @@ function Layout({ children, email }: { children: React.ReactNode; email: string 
   return (
     <div className="min-h-screen">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:rounded focus:bg-white focus:p-2">Skip to content</a>
+      <UpdateBanner />
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:gap-4 sm:py-3">
           <Link to="/" className="flex min-h-11 items-center gap-2 text-lg font-bold text-brand-800">

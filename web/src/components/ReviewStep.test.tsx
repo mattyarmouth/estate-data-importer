@@ -25,7 +25,7 @@ const values = {
   total: 4, page: 1, page_size: 3, options: review.needs_decision[0].options, title: "t", description: "d", consequence: "c", field_kind: "name",
 };
 const leftout = { left_out: [], waiting: [], counts: { left_out: 0, waiting: 4 } };
-let aiStatus: any = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0 }, latest: null };
+let aiStatus: any = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0, new_values: 4 }, latest: null };
 const mapping = { columns: [{ name: "Fullname", filled: 98 }], targets: [{ id: "full_name", label: "Full name (all in one)" }], mapping: { Fullname: "full_name" }, rows: 100 };
 
 function setup(fetchImpl: (url: string, init?: RequestInit) => any) {
@@ -92,14 +92,14 @@ test("creating files with decisions outstanding warns first", async () => {
 
 
 test("AI sorting: explains what it will do and what is sent, then shows an overview of what it did", async () => {
-  aiStatus = { available: true, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0 }, latest: null };
+  aiStatus = { available: true, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0, new_values: 4 }, latest: null };
   setup(() => review);
   expect(await screen.findByRole("button", { name: "Sort 4 contacts for me" })).toBeInTheDocument();
   expect(screen.getByText(/4 contacts need your decision/)).toBeInTheDocument();
   expect(screen.getByText(/Phone numbers are shortened to their last 3 digits; notes and card numbers are never sent/)).toBeInTheDocument();
   // the rules-only card is folded into the AI pass when AI is available
   expect(screen.queryByRole("button", { name: /Apply all our recommendations/ })).not.toBeInTheDocument();
-  aiStatus = { ...aiStatus, eligible: { values: 0, records: 0, need_decision: 0, worth_checking: 0 }, latest: {
+  aiStatus = { ...aiStatus, eligible: { values: 0, records: 0, need_decision: 0, worth_checking: 0, new_values: 0 }, latest: {
     id: 1, status: "done", error: null, model: "claude-sonnet-5-5", total: 3, done: 3, started_at: "2026-12-03T00:00:00Z",
     finished_at: "2026-12-03T00:01:05Z", by_rules: 2, by_ai: 1, left_by_ai: 1,
     still_waiting: { need_decision: 1, worth_checking: 0 }, ai_undone: false, rules_undone: false, cost_usd: 0.04,
@@ -113,5 +113,5 @@ test("AI sorting: explains what it will do and what is sent, then shows an overv
   expect(screen.getByText("The email shows the name.")).toBeInTheDocument();
   expect(screen.getByText(/No evidence of a name/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Undo the AI's decisions" })).toBeInTheDocument();
-  aiStatus = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0 }, latest: null };
+  aiStatus = { available: false, model: "claude-sonnet-5-5", eligible: { values: 4, records: 4, need_decision: 4, worth_checking: 0, new_values: 4 }, latest: null };
 });

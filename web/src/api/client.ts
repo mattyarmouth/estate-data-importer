@@ -91,7 +91,7 @@ export type AiOverview = {
 };
 export type AiStatus = {
   available: boolean; model: string; latest: AiOverview | null;
-  eligible: { values: number; records: number; need_decision: number; worth_checking: number };
+  eligible: { values: number; records: number; need_decision: number; worth_checking: number; new_values: number };
 };
 export type ValuesPage = {
   items: ValueItem[]; total: number; page: number; page_size: number; options: Option[]; title: string;

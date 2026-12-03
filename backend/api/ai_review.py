@@ -308,8 +308,13 @@ def eligible(db: DBSession, run_id: int, decisions: dict) -> dict:
         values.add((code, fp))
         (blocked if ISSUE_TYPES[code][0] == BLOCKER else checking).add(row)
     checking -= blocked
+    # values a finished pass has already looked at: asking again would give the same answer
+    seen = set(db.execute(
+        select(AiSuggestion.code, AiSuggestion.fp).join(AiRun, AiRun.id == AiSuggestion.ai_run_id)
+        .where(AiRun.run_id == run_id, AiRun.status == "done")).all()) if values else set()
     return {"values": len(values), "records": len(blocked) + len(checking),
-            "need_decision": len(blocked), "worth_checking": len(checking)}
+            "need_decision": len(blocked), "worth_checking": len(checking),
+            "new_values": len(values - {(c, f) for c, f in seen})}
 
 
 def explain_failure(exc: BaseException | None) -> str:

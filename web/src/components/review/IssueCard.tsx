@@ -33,6 +33,19 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
   const done = waiting === 0;
   const border = done ? "border-emerald-200" : info ? "border-slate-200" : "border-amber-300";
   const more = (preview.data?.total ?? 0) - INLINE;
+  if (done) {
+    // Finished: one quiet line, so the cards still waiting stand out.
+    return (
+      <article className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 sm:px-5" aria-label={group.title}>
+        <div className="min-w-0">
+          <h3 className="font-medium text-slate-900"><span aria-hidden className="mr-1.5 text-emerald-600">✓</span>{group.title}</h3>
+          {decidedText && <p className="text-sm text-emerald-800">Decided: {decidedText}</p>}
+        </div>
+        <Button variant="ghost" className="max-sm:-ml-4" onClick={() => setOpen("decided")}>See decisions ({group.records.toLocaleString("en-GB")})</Button>
+        <ReviewDialog open={!!open} onClose={() => setOpen(null)} code={group.code} title={group.title} startTab="decided" />
+      </article>
+    );
+  }
   return (
     <article className={`scroll-mt-4 rounded-xl border bg-white shadow-sm ${border}`} aria-label={group.title} data-waiting={!info && waiting > 0 ? "true" : undefined}>
       <div className="p-4 sm:p-5">
@@ -65,10 +78,13 @@ export function IssueCard({ group, info = false }: { group: IssueGroup; info?: b
       </div>
 
       {waiting > 0 && (
-        <div className="border-t border-slate-100 px-4 pb-1 sm:px-5">
+        <div className="border-t border-slate-100 bg-slate-50/80 p-2 sm:p-4">
           {preview.isLoading && <div className="py-4"><Spinner /></div>}
+          {preview.data && preview.data.total > INLINE && (
+            <p className="mb-2 px-1 text-xs text-slate-600">Showing {INLINE} of {preview.data.total.toLocaleString("en-GB")} waiting</p>
+          )}
           {preview.data && (
-            <ul className="divide-y divide-slate-100">
+            <ul className="space-y-3">
               {preview.data.items.map((it) => (
                 <ItemRow key={it.fingerprint} item={it} options={preview.data!.options} code={group.code} kind={preview.data!.field_kind} />
               ))}

@@ -174,9 +174,12 @@ def profile_file(path: str | Path, progress=None, recipes: list[dict] | None = N
     } for h in headers]
     warnings = list(fmt.warnings)
     if stats.get("blank_rows"):
-        warnings.append(f"{stats['blank_rows']:,} blank rows were skipped.")
+        n = stats["blank_rows"]
+        warnings.append(f"{n:,} blank row was skipped." if n == 1 else f"{n:,} blank rows were skipped.")
     if stats.get("repeated_headers"):
-        warnings.append(f"The column headings appear again {stats['repeated_headers']:,} times inside the file "
+        n = stats["repeated_headers"]
+        times = "once more" if n == 1 else f"{n:,} more times"
+        warnings.append(f"The column headings appear {times} inside the file "
                         "(files joined together?). Those lines were skipped.")
     if extra_rows:
         warnings.append(f"{extra_rows:,} rows have more values than there are columns. "

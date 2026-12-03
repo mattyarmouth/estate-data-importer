@@ -88,6 +88,9 @@ export default function ProjectsPage() {
           ))}
         </ul>
       </section>
+      <p className="text-center text-sm text-slate-600">
+        Working on the go? <Link to="/phone-app" className="font-semibold text-brand-700 underline underline-offset-2">Get the phone app</Link>
+      </p>
     </div>
   );
 }

@@ -11,6 +11,7 @@ const ProjectsPage = lazy(() => import("./pages/ProjectsPage"));
 const ProjectPage = lazy(() => import("./pages/ProjectPage"));
 const FilePage = lazy(() => import("./pages/FilePage"));
 const ExplainPage = lazy(() => import("./pages/ExplainPage"));
+const PhoneAppPage = lazy(() => import("./pages/PhoneAppPage"));
 
 function Layout({ children, email }: { children: React.ReactNode; email: string }) {
   const qc = useQueryClient();
@@ -31,6 +32,7 @@ function Layout({ children, email }: { children: React.ReactNode; email: string 
             Data Importer
           </Link>
           <div className="flex items-center gap-1 text-sm sm:gap-2">
+            <Link to="/phone-app" className="rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 max-sm:hidden">Phone app</Link>
             <FeedbackButton short="Report" />
             <span className="hidden text-slate-600 sm:inline">{email}</span>
             <button onClick={signOut} className="min-h-11 rounded-lg px-3 py-2 font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-0">Sign out</button>
@@ -42,6 +44,9 @@ function Layout({ children, email }: { children: React.ReactNode; email: string 
   );
 }
 
+/** Sign in, then come back here (so a link or QR code to a page still lands on it). */
+const loginPath = (from: string) => (from && from !== "/" ? `/login?next=${encodeURIComponent(from)}` : "/login");
+
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -49,7 +54,7 @@ export default function App() {
   useEffect(() => {
     setUnauthorisedHandler(() => {
       qc.clear();
-      if (!location.pathname.startsWith("/login")) navigate("/login", { replace: true });
+      if (!location.pathname.startsWith("/login")) navigate(loginPath(location.pathname), { replace: true });
     });
   }, [navigate, location.pathname, qc]);
 
@@ -60,7 +65,7 @@ export default function App() {
     return <Routes><Route path="/login" element={<LoginPage />} /></Routes>;
   }
   if (me.isLoading) return <div className="p-8"><Spinner /></div>;
-  if (me.isError) return <Navigate to="/login" replace />;
+  if (me.isError) return <Navigate to={loginPath(location.pathname)} replace />;
   return (
     <Layout email={me.data!.email}>
       <Suspense fallback={<Spinner />}>
@@ -69,6 +74,7 @@ export default function App() {
         <Route path="/projects/:projectId" element={<ProjectPage />} />
         <Route path="/projects/:projectId/explain" element={<ExplainPage />} />
         <Route path="/files/:fileId" element={<FilePage />} />
+        <Route path="/phone-app" element={<PhoneAppPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

@@ -320,3 +320,16 @@ test("finishing a project: confirm, files scheduled for deletion, no more upload
   await page.getByRole("button", { name: "Reopen this project" }).click();
   await expect(page.getByRole("heading", { name: "Upload a contacts file" })).toBeVisible();
 });
+
+test("phone app page: download or home-screen instructions, and a link to share", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Phone app" }).click();
+  await expect(page.getByRole("heading", { name: "Phone app" })).toBeVisible();
+  const status = await (await page.request.get("/api/phone-app")).json();
+  if (status.android) await expect(page.getByRole("link", { name: "Download for Android" })).toHaveAttribute("href", "/api/phone-app/android");
+  else await expect(page.getByText("The Android app isn't ready to download yet")).toBeVisible();
+  await expect(page.getByText("Add to Home Screen")).toBeVisible();
+  await expect(page.getByRole("img", { name: /QR code/ }).first()).toBeVisible();
+  await expect(page.getByText(/\/phone-app$/)).toBeVisible();
+  await checkScreen(page);
+});

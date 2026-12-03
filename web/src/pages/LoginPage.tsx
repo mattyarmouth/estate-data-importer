@@ -18,7 +18,8 @@ export default function LoginPage() {
     try {
       await api("/auth/login", { method: "POST", body: { email, password } });
       await qc.invalidateQueries({ queryKey: ["me"] });
-      navigate("/");
+      const next = new URLSearchParams(window.location.search).get("next");
+      navigate(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong.");
     } finally {

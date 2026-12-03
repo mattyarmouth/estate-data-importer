@@ -168,6 +168,23 @@ def test_phone_app_signs_in_with_a_bearer_token():
     assert "token" not in c.post("/api/auth/login", json={"email": EMAIL, "password": PW}, headers=H).json()
 
 
+def test_phone_app_download(client, tmp_path, monkeypatch):
+    from api import settings as st
+    monkeypatch.setattr(st, "DATA_DIR", tmp_path)
+    assert client.get("/api/phone-app").json() == {"android": None}
+    assert client.get("/api/phone-app/android").status_code == 404
+    (tmp_path / "phone-app").mkdir()
+    (tmp_path / "phone-app" / "data-importer.apk").write_bytes(b"PK fake apk")
+    (tmp_path / "phone-app" / "android.json").write_text('{"version": "1.0.0", "built_at": "2026-12-03T18:00:00+00:00"}')
+    info = client.get("/api/phone-app").json()["android"]
+    assert info["version"] == "1.0.0" and info["size"] == 11
+    r = client.get("/api/phone-app/android")
+    assert r.status_code == 200 and r.content == b"PK fake apk"
+    assert r.headers["content-type"] == "application/vnd.android.package-archive"
+    assert "data-importer-1.0.0.apk" in r.headers["content-disposition"]
+    assert TestClient(app).get("/api/phone-app/android").status_code == 401     # signed-in people only
+
+
 def test_security_headers(client):
     r = client.get("/api/projects")
     assert r.headers["x-frame-options"] == "DENY" and "default-src 'self'" in r.headers["content-security-policy"]

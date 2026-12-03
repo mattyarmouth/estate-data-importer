@@ -639,6 +639,39 @@ def results(rid: int, db: DBSession = Depends(get_db), user: User = Depends(auth
     return out
 
 
+# ---- phone app: the Android app is downloaded from the website; iPhones use TestFlight or the website ----
+def phone_app_dir() -> Path:
+    return settings.DATA_DIR / "phone-app"
+
+
+def _android_meta() -> dict[str, Any] | None:
+    import json
+    meta, apk = phone_app_dir() / "android.json", phone_app_dir() / "data-importer.apk"
+    if not apk.is_file():
+        return None
+    info: dict[str, Any] = json.loads(meta.read_text()) if meta.is_file() else {}
+    info["size"] = apk.stat().st_size
+    info.setdefault("built_at", dt.datetime.fromtimestamp(apk.stat().st_mtime, dt.UTC).isoformat())
+    return info
+
+
+@router.get("/phone-app")
+def phone_app(user: User = Depends(auth.current_user)):
+    return {"android": _android_meta()}
+
+
+@router.get("/phone-app/android")
+def phone_app_android(db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
+    info = _android_meta()
+    if not info:
+        raise HTTPException(404, "The Android app hasn't been built yet.")
+    auth.audit(db, user.id, "phone_app.download", "android", version=info.get("version"))
+    db.commit()
+    name = f"data-importer-{info['version']}.apk" if info.get("version") else "data-importer.apk"
+    return FileResponse(phone_app_dir() / "data-importer.apk",
+                        media_type="application/vnd.android.package-archive", filename=name)
+
+
 @router.get("/exports/{eid}/download/{name}")
 def download(eid: int, name: str, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     exp = db.get(Export, eid)

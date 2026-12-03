@@ -11,6 +11,7 @@ import { Button, C, Checkbox, Field, Loading, T } from "@/components/ui";
 import { ItemCard } from "@/components/review/ItemCard";
 import { ReviewProvider, useReview } from "@/components/review/ReviewContext";
 import { ErrorView } from "@/components/ErrorView";
+import { UpdateBanner } from "@/components/UpdateBanner";
 
 const TABS = [["undecided", "Waiting"], ["decided", "Decided"], ["ai", "By AI"], ["all", "All"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -62,6 +63,7 @@ function List({ runId, code, startTab }: { runId: number; code: string; startTab
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <OfflineBanner />
+      <UpdateBanner />
       <FlatList renderScrollComponent={(props) => <KeyboardAwareScrollView {...props} bottomOffset={24} />}
         data={items} keyExtractor={(i) => i.fingerprint} keyboardShouldPersistTaps="handled"
         onEndReached={() => { if (data.hasNextPage && !data.isFetchingNextPage) data.fetchNextPage(); }} onEndReachedThreshold={0.5}

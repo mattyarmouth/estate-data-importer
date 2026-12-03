@@ -13,7 +13,8 @@ import { connectQueriesToDevice } from "@/lib/lifecycle";
 import { clearDownloads } from "@/lib/download";
 import { LockProvider } from "@/lib/lock";
 import { screenFor } from "@/lib/deepLink";
-import { UpdateBanner } from "@/components/UpdateBanner";
+import { reportCrash } from "@/lib/telemetry";
+import { UpdateChecker } from "@/components/UpdateBanner";
 import { Button, C, Loading, T } from "@/components/ui";
 import { IS_DARK } from "@/components/theme";
 
@@ -25,7 +26,7 @@ Observe.configure({ integrations: { "expo-router": true } });
 type Tracker = { enablePromiseRejectionTracker?: (o: { allRejections: boolean; onUnhandled: (id: number, e: unknown) => void }) => void };
 (globalThis as { HermesInternal?: Tracker }).HermesInternal?.enablePromiseRejectionTracker?.({
   allRejections: true,
-  onUnhandled: (_id, e) => { if (!__DEV__) Observe.reportError(e); },
+  onUnhandled: (_id, e) => { if (!__DEV__) reportCrash(e); },
 });
 
 const queryClient = new QueryClient({ defaultOptions: { queries: {
@@ -77,7 +78,7 @@ function Navigator() {
 
 /** If any screen crashes, show this instead of a blank screen: a way back in, and what happened. */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
-  useEffect(() => Observe.reportError(error), [error]);
+  useEffect(() => reportCrash(error), [error]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ padding: 24, gap: 16, flexGrow: 1, justifyContent: "center" }}>
@@ -103,7 +104,7 @@ function RootLayout() {
           <LockProvider>
             <StatusBar style={IS_DARK ? "light" : "dark"} />
             <Navigator />
-            <UpdateBanner />
+            <UpdateChecker />
           </LockProvider>
         </AuthProvider>
       </QueryClientProvider>

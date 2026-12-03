@@ -12,6 +12,7 @@ import { OfflineBanner } from "../OfflineBanner";
 import { IssueCard } from "./IssueCard";
 import { ReviewProvider, useReview } from "./ReviewContext";
 import { ErrorView } from "../ErrorView";
+import { UpdateBanner } from "../UpdateBanner";
 
 
 export default function ReviewView({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
@@ -103,6 +104,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
   return (
     <View style={{ flex: 1 }}>
       <OfflineBanner />
+      <UpdateBanner />
       <KeyboardAwareScrollView ref={scroll} bottomOffset={24} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.brand} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}>
         {header}

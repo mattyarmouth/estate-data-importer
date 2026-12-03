@@ -44,7 +44,8 @@ export function ReviewProvider({ runId, children, toastOffset = 0 }: { runId: nu
    *  our recommendations (each item's own), or bringing items back to undecided. */
   const showNow = useCallback(async (kind: "decide" | "recommend" | "bringBack", body: Record<string, unknown>) => {
     const fps = body.fingerprints as string[] | undefined, code = body.code as string | undefined;
-    const all = !!body.all_undecided;
+    // "apply our recommendations" for a whole group (or everything) names no items: it covers every undecided one
+    const all = !!body.all_undecided || (kind === "recommend" && !fps?.length);
     if (!fps?.length && !all) return;
     await qc.cancelQueries({ queryKey: ["values"] });   // a refresh already on its way mustn't overwrite this
     const hits = (i: ValuesPage["items"][number]) => (all ? !i.decision : !!fps?.includes(i.fingerprint));

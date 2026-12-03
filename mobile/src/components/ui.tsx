@@ -10,6 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { OfflineBanner } from "./OfflineBanner";
 
 import { C, MONO, T } from "./theme";
+import { UpdateBanner } from "./UpdateBanner";
 
 export { C, MONO, T };
 
@@ -21,6 +22,7 @@ export function Screen({ children, onRefresh, refreshing = false, footer, scroll
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <OfflineBanner />
+      <UpdateBanner />
       {scroll ? (
         // Keyboard-aware: a focused text box is always scrolled clear of the keyboard.
         <KeyboardAwareScrollView bottomOffset={24} focusable={Platform.OS === "web"}
@@ -254,7 +256,7 @@ export function Sheet({ open: wanted, title, onClose, children, compact }: {
   if (Platform.OS === "ios" && !compact) {
     // iPhone: the system's own card sheet – swipe down to close, the screen behind steps back
     return (
-      <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={onClose}>
+      <Modal visible={open} presentationStyle="pageSheet" animationType={locked ? "none" : "slide"} onRequestClose={onClose}>
         <View style={{ flex: 1, backgroundColor: C.card }}>
           <View style={s.grabber} />
           <View style={s.sheetHead}>
@@ -269,7 +271,7 @@ export function Sheet({ open: wanted, title, onClose, children, compact }: {
     );
   }
   return (
-    <Modal visible={open} transparent animationType="slide" onRequestClose={onClose} {...dialogName(title)}>
+    <Modal visible={open} transparent animationType={locked ? "none" : "slide"} onRequestClose={onClose} {...dialogName(title)}>
       {/* tapping outside closes it too; screen readers use the ✕ button instead of a second "Close" */}
       <Pressable style={s.backdrop} onPress={onClose} accessible={false} importantForAccessibility="no" />
       <SafeAreaView edges={["bottom"]} style={s.sheet}>

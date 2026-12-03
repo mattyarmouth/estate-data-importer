@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, Project } from "@/lib/api";
 import { BUSY, longDate, n, STATUS_TEXT } from "@/lib/format";
 import { pickContactsFile, uploadTo } from "@/lib/upload";
-import { Alert, Button, C, Card, Confirm, Loading, Pill, Row, Screen, T } from "@/components/ui";
+import { Alert, Button, C, Card, Confirm, Loading, Pill, ProgressBar, Row, Screen, T } from "@/components/ui";
 
 const tone = (status: string) => (status === "failed" ? "red" : status === "done" ? "green" : ["review", "mapping", "questions"].includes(status) ? "amber" : "grey");
 
@@ -18,6 +18,7 @@ export default function ProjectScreen() {
     refetchInterval: (q) => (q.state.data?.files.some((f) => BUSY.includes(f.status)) ? 2000 : false),
   });
   const [uploading, setUploading] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [confirmFinish, setConfirmFinish] = useState(false);
 
@@ -27,8 +28,9 @@ export default function ProjectScreen() {
     if (!picked) return;
     if ("error" in picked) { setError(picked.error); return; }
     setUploading(picked.name);
+    setProgress(0);
     try {
-      const r = await uploadTo(id, picked);
+      const r = await uploadTo(id, picked, setProgress);
       qc.invalidateQueries({ queryKey: ["project", id] });
       router.push(`/files/${r.id}`);
     } catch (e) {
@@ -48,7 +50,12 @@ export default function ProjectScreen() {
   const p = project.data;
   return (
     <Screen onRefresh={() => project.refetch()} refreshing={project.isRefetching}
-      footer={!p.completed ? <Button title={uploading ? `Uploading ${uploading}…` : "Upload a contacts file"} onPress={upload} disabled={!!uploading} full /> : undefined}>
+      footer={!p.completed ? (
+        <View style={{ gap: 8 }}>
+          {uploading && progress > 0 && <ProgressBar done={Math.round(progress * 100)} total={100} label={`Uploading ${uploading}`} />}
+          <Button title={uploading ? `Uploading ${uploading}…${progress > 0 ? ` ${Math.round(progress * 100)}%` : ""}` : "Upload a contacts file"} onPress={upload} disabled={!!uploading} full />
+        </View>
+      ) : undefined}>
       <Stack.Screen options={{ title: p.name }} />
       {p.source_system && <Text style={T.body}>Old system: {p.source_system}</Text>}
       <Row>

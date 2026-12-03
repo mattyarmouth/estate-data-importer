@@ -1,0 +1,40 @@
+import { uploadTo } from "../lib/upload";
+import { configure } from "../lib/api";
+
+const mockUpload = jest.fn();
+const mockCopy = jest.fn();
+jest.mock("expo-constants", () => ({ expoConfig: { extra: { apiUrl: "https://importer.test" } } }));
+jest.mock("expo-document-picker", () => ({}));
+jest.mock("expo-file-system", () => ({
+  UploadType: { BINARY_CONTENT: 0, MULTIPART: 1 },
+  Paths: { cache: "file:///cache" },
+  Directory: jest.fn().mockImplementation(() => ({ create: jest.fn(), delete: jest.fn() })),
+  File: jest.fn().mockImplementation((...parts: unknown[]) => ({ parts, copy: mockCopy, upload: mockUpload })),
+}));
+
+const picked = { name: "contacts export.csv", size: 10, uri: "file:///cache/DocumentPicker/abc.csv", mimeType: "text/csv" };
+
+beforeEach(() => { mockUpload.mockReset(); configure("https://importer.test", "tok123"); });
+
+test("on a phone the file is streamed by the native uploader, keeping its name, with the sign-in token", async () => {
+  mockUpload.mockResolvedValue({ status: 200, body: '{"id": 42}', headers: {} });
+  const progress = jest.fn();
+  await expect(uploadTo(7, picked, progress)).resolves.toEqual({ id: 42 });
+  const [url, opts] = mockUpload.mock.calls[0];
+  expect(url).toBe("https://importer.test/api/projects/7/files");
+  expect(opts).toMatchObject({ httpMethod: "POST", uploadType: 1, fieldName: "file", mimeType: "text/csv" });
+  expect(opts.headers).toMatchObject({ Authorization: "Bearer tok123", "X-Requested-With": "importer" });
+  expect(mockCopy).toHaveBeenCalled();
+  opts.onProgress({ bytesSent: 5, totalBytes: 10 });
+  expect(progress).toHaveBeenCalledWith(0.5);
+});
+
+test("the server's reason is shown when it refuses the file", async () => {
+  mockUpload.mockResolvedValue({ status: 422, body: '{"detail": "That file is empty."}', headers: {} });
+  await expect(uploadTo(7, picked)).rejects.toThrow("That file is empty.");
+});
+
+test("a dropped connection says so", async () => {
+  mockUpload.mockRejectedValue(new Error("socket closed"));
+  await expect(uploadTo(7, picked)).rejects.toThrow("The upload didn't finish");
+});

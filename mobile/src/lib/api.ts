@@ -24,6 +24,7 @@ export function configure(server: string, token: string | null) {
 }
 export const currentSession = () => ({ ...session });
 export function setUnauthorisedHandler(fn: () => void) { onUnauthorised = fn; }
+export const notifyUnauthorised = () => onUnauthorised();
 
 export function normaliseServer(s: string): string {
   let v = s.trim().replace(/\/+$/, "");

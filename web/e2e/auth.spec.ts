@@ -22,4 +22,12 @@ test.describe("signing in", () => {
     await page.goto("/");
     await page.waitForURL("**/login"); // session really ended
   });
+
+  test("the app download page is open to anyone, with no sign-in", async ({ page }) => {
+    await page.goto("/download");
+    await expect(page.getByRole("heading", { name: "Get the phone app" })).toBeVisible();
+    expect(page.url()).not.toContain("/login");
+    await expect(page.getByRole("heading", { name: "Android" })).toBeVisible();
+    await checkScreen(page);
+  });
 });

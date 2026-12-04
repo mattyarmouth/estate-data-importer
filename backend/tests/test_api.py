@@ -260,6 +260,13 @@ def test_phone_app_download(client, tmp_path, monkeypatch):
     assert r.headers["content-type"] == "application/vnd.android.package-archive"
     assert "data-importer-1.0.0.apk" in r.headers["content-disposition"]
     assert TestClient(app).get("/api/phone-app/android").status_code == 401     # signed-in people only
+    # ...but the public download page works without a login, and only shows what's needed to install it
+    anon = TestClient(app)
+    pub = anon.get("/api/public/phone-app").json()["android"]
+    assert pub["version"] == "1.0.0" and pub["size"] == len(b"PK fake apk") and set(pub) == {"version", "size", "built_at", "sha256"}
+    r = anon.get("/api/public/phone-app/android")
+    assert r.status_code == 200 and r.content == b"PK fake apk"
+    assert r.headers["content-type"] == "application/vnd.android.package-archive"
 
 
 def test_security_headers(client):

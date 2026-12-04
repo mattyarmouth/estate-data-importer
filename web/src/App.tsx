@@ -12,6 +12,7 @@ const ProjectPage = lazy(() => import("./pages/ProjectPage"));
 const FilePage = lazy(() => import("./pages/FilePage"));
 const ExplainPage = lazy(() => import("./pages/ExplainPage"));
 const PhoneAppPage = lazy(() => import("./pages/PhoneAppPage"));
+const DownloadPage = lazy(() => import("./pages/DownloadPage"));
 
 function Layout({ children, email }: { children: React.ReactNode; email: string }) {
   const qc = useQueryClient();
@@ -58,12 +59,15 @@ export default function App() {
     });
   }, [navigate, location.pathname, qc]);
 
+  const isPublic = location.pathname === "/download";
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/auth/me"), retry: false,
-    enabled: !location.pathname.startsWith("/login") });
+    enabled: !location.pathname.startsWith("/login") && !isPublic });
 
   if (location.pathname.startsWith("/login")) {
     return <Routes><Route path="/login" element={<LoginPage />} /></Routes>;
   }
+  // open to anyone: download the Android app without signing in
+  if (isPublic) return <Suspense fallback={<div className="p-8"><Spinner /></div>}><DownloadPage /></Suspense>;
   if (me.isLoading) return <div className="p-8"><Spinner /></div>;
   if (me.isError) return <Navigate to={loginPath(location.pathname)} replace />;
   return (

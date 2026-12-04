@@ -1,25 +1,10 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import qrcode from "qrcode-generator";
 import { api, PhoneApp } from "../api/client";
 import { Alert, Button, Card, Spinner } from "../components/ui";
 import { SignedInDevices } from "../components/SignedInDevices";
+import { QrCode } from "../components/QrCode";
 
-
-/** A QR code drawn as one SVG path, so a phone can open a link shown on a computer screen. */
-function QrCode({ text, label }: { text: string; label: string }) {
-  const qr = qrcode(0, "M");
-  qr.addData(text);
-  qr.make();
-  const n = qr.getModuleCount();
-  let d = "";
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) d += `M${c + 2} ${r + 2}h1v1h-1z`;
-  return (
-    <svg viewBox={`0 0 ${n + 4} ${n + 4}`} role="img" aria-label={label} className="h-40 w-40 rounded-lg bg-white ring-1 ring-slate-200" shapeRendering="crispEdges">
-      <path d={d} fill="#0f172a" />
-    </svg>
-  );
-}
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(0)} MB`;
 const isAndroid = /android/i.test(navigator.userAgent);
@@ -28,7 +13,7 @@ const isIphone = /iphone|ipad|ipod/i.test(navigator.userAgent);
 export default function PhoneAppPage() {
   const info = useQuery({ queryKey: ["phone-app"], queryFn: () => api<PhoneApp>("/phone-app") });
   const [copied, setCopied] = useState(false);
-  const link = `${window.location.origin}/phone-app`;
+  const link = `${window.location.origin}/download`; // the public page: no sign-in needed to download
   const a = info.data?.android;
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { /* the link is shown anyway */ }
@@ -113,7 +98,7 @@ export default function PhoneAppPage() {
 
       <Card>
         <h2 className="text-lg font-semibold">Share it with a colleague</h2>
-        <p className="mt-1 text-sm text-slate-600">Send them this link. They'll need their own sign-in for the importer – the app uses the same one.</p>
+        <p className="mt-1 text-sm text-slate-600">Send them this link – anyone can download the app from it, no sign-in needed. They'll need their own sign-in to use the importer.</p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <code className="break-all rounded-lg bg-slate-100 px-3 py-2 text-sm">{link}</code>
           <Button variant="secondary" onClick={copy}>{copied ? "Copied ✓" : "Copy link"}</Button>

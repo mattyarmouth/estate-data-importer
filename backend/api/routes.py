@@ -689,6 +689,26 @@ def phone_app_android(db: DBSession = Depends(get_db), user: User = Depends(auth
                         media_type="application/vnd.android.package-archive", filename=name)
 
 
+# Open to anyone (no sign-in): the public download page at /download links here, so the app can be shared with
+# people who don't have a login yet. The app itself still needs a login to do anything.
+@router.get("/public/phone-app")
+def public_phone_app():
+    info = _android_meta()
+    return {"android": info and {k: info.get(k) for k in ("version", "size", "built_at", "sha256")}}
+
+
+@router.get("/public/phone-app/android")
+def public_phone_app_android(db: DBSession = Depends(get_db)):
+    info = _android_meta()
+    if not info:
+        raise HTTPException(404, "The Android app hasn't been built yet.")
+    auth.audit(db, None, "phone_app.download", "android", version=info.get("version"), public=True)
+    db.commit()
+    name = f"data-importer-{info['version']}.apk" if info.get("version") else "data-importer.apk"
+    return FileResponse(phone_app_dir() / "data-importer.apk",
+                        media_type="application/vnd.android.package-archive", filename=name)
+
+
 @router.get("/exports/{eid}/download/{name}")
 def download(eid: int, name: str, db: DBSession = Depends(get_db), user: User = Depends(auth.current_user)):
     exp = db.get(Export, eid)

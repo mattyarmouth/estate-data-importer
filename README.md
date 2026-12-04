@@ -1,10 +1,52 @@
-# Estate Data Importer – Contacts (MVP)
+# Estate Data Importer — React Native + React
 
-An internal web app that turns messy contact exports from estate agents' old CRMs into clean CSV files for our import templates.
+Turns estate agents' messy contact exports (from whatever CRM they used before) into clean, import-ready CSV files.
+Built as a **React Native phone app (Expo)** and a **React web app**, sharing one Python backend and one set of TypeScript types.
 
 > **Core rule: a blank field is acceptable, a wrong field is not.** The engine only fills a value it can prove. Anything uncertain goes to a person, or is kept in the contact's notes. It never guesses.
 
-The original design is in [`docs/SPEC.md`](docs/SPEC.md). This README covers what has been built, how to run it, and how it was tested.
+<p>
+  <img src="docs/images/phone-match.jpg" width="19%" alt="Phone app: matching the columns" />
+  <img src="docs/images/phone-review.jpg" width="19%" alt="Phone app: review summary with 21 automatic tidy-ups" />
+  <img src="docs/images/phone-ai-check.jpg" width="19%" alt="Phone app: what the AI check sorted" />
+  <img src="docs/images/phone-decide-undo.jpg" width="19%" alt="Phone app: a decision with Undo" />
+  <img src="docs/images/phone-files-ready-dark.jpg" width="19%" alt="Phone app in dark mode: import files ready" />
+</p>
+
+**Try it:** the Android app downloads from [the live server's download page](https://64-227-36-164.sslip.io/download) (no sign-in to download; the app needs a login, available on request).
+
+| | |
+|---|---|
+| 📱 **Phone app** — React Native, Expo SDK 58, TypeScript | [`mobile/`](mobile/) · [how it's built](#the-react-native-app) |
+| 🖥️ **Web app** — React, Vite, TypeScript, Tailwind | [`web/`](web/) |
+| 🔗 **Shared API types** — one contract for both apps, checked against real server responses | [`shared/`](shared/) |
+| ⚙️ **Backend** — FastAPI, PostgreSQL, job worker, pure-Python cleaning engine | [`backend/`](backend/) |
+| ✦ **AI check** — Claude reviews only the judgement calls the rules can't settle, with a reason for each | `backend/api/ai_review.py` |
+
+The original design is in [`docs/SPEC.md`](docs/SPEC.md).
+
+---
+
+## The React Native app
+
+The whole importer works on the phone: create an onboarding, upload a CSV or Excel file (Files, iCloud Drive, Google Drive, an email attachment), match the columns, answer the date questions, review every problem, run the AI check, decide the rest, then create and share the import files.
+
+| | |
+|---|---|
+| **Stack** | Expo SDK 58 · React Native 0.88 · expo-router (file-based routes, deep links) · TanStack Query 5 (infinite lists, optimistic updates, cancellation) · TypeScript strict |
+| **Shared with the web app** | API types and response contract in [`shared/`](shared/), synced into both apps and checked in CI against real server responses, so the phone app can't drift from the API |
+| **Feels native** | Optimistic decisions with an Undo toast, haptics, native sheets, pull to refresh, light and dark mode that switch live, screen-reader announcements, works at 200% text size |
+| **Safe on a phone** | Bearer-token sessions per device (listed and revocable on the website), Face ID / fingerprint lock, screens hidden in the app switcher, downloads cleared on sign-out, only a 401 signs you out |
+| **Shipping** | EAS Build (Android APK served from the website), EAS Update for over-the-air fixes with an in-app "Restart now" banner, EAS Observe for startup and crash reporting |
+| **Tests** | 69 Jest / React Native Testing Library tests (screens, hooks, offline, undo), Maestro flows on an Android emulator (normal and 200% text) and an iPhone simulator via EAS Workflows, and a Playwright run of the whole journey on the app's web build |
+
+Code map: [`mobile/src/app`](mobile/src/app) (screens and routes) · [`mobile/src/components`](mobile/src/components) (UI kit, review flow, theme) · [`mobile/src/lib`](mobile/src/lib) (auth, upload/download, lock, telemetry, query keys) · [`mobile/.maestro`](mobile/.maestro) (device tests). More in [`mobile/README.md`](mobile/README.md).
+
+### The web app
+
+<img src="docs/images/web-review.jpg" width="80%" alt="Web app: review screen" />
+
+The same journey on a bigger screen, plus the extras that suit a desk: column matching with saved layouts, "Find a record" with before-and-after values, and the customer summary.
 
 ---
 
@@ -72,11 +114,13 @@ cd backend
 
 | Suite | Command | Result in this build |
 |---|---|---|
-| Engine: names, rules, golden key, torture files, crash/resume, decisions, Hypothesis properties | `cd backend && pytest -q` | **201 passed** (API included) |
-| API + worker against real Postgres, including worker-crash recovery | included above (`tests/test_api.py`) | **15 passed** |
+| Engine: names, rules, golden key, torture files, crash/resume, decisions, Hypothesis properties | `cd backend && pytest -q` | **237 passed** (API included) |
+| API + worker against real Postgres, including worker-crash recovery and a recorded API contract for both apps | included above (`tests/test_api.py`) | **42 passed** |
 | 1,000,000-row performance | `RUN_SLOW=1 pytest tests/test_performance.py` | **passed in 2m38s** including generating the file (~2m10s for profile + process + export on 2 vCPUs; limit is 5 min), peak RAM ~720 MB |
-| Frontend components (Vitest) | `cd web && npx vitest run` | **7 passed** |
-| End-to-end (Playwright) | `cd web && npx playwright test --project=setup --project=chromium` | **12 scenarios passed** (+ sign-in setup) |
+| Web components (Vitest) | `cd web && npx vitest run` | **14 passed** |
+| Phone app (Jest + React Native Testing Library) | `cd mobile && npm test` | **69 passed** |
+| End-to-end (Playwright): web app on Chrome, Firefox and Safari engines, phone-size web, and the phone app's web build | `cd web && npx playwright test` | **26 scenarios** |
+| Phone app on real emulators (Maestro, via EAS Workflows): Android at normal and 200% text, iPhone simulator | `mobile/.eas/workflows/emulator-tests.yml` | runs on every phone-app push |
 | Nightly e2e: crash recovery (`kill -9` the worker mid-run) and visual snapshots | `npx playwright test --project=setup --project=nightly` | **3 passed** |
 
 Every Playwright screen check runs **axe accessibility** (no serious/critical violations), a **jargon scan** (no issue codes or rule IDs visible), a card-number scan, and fails on **browser console errors**. The happy-path test compares the downloaded import file **byte for byte** with `web/e2e/fixtures/expected_contacts_import.csv` and checks its SHA-256 against the manifest.
@@ -91,7 +135,7 @@ Every Playwright screen check runs **axe accessibility** (no serious/critical vi
 
 | File | Purpose |
 |---|---|
-| `config/templates/contacts_import_v1.yaml` | **The output template. It's an example – replace the column names and limits with our real contacts import template.** Joint contacts use `Title1…/Title2…` columns. |
+| `config/templates/contacts_import_v1.yaml` | **The output template. It's an example – replace the column names and limits with the target system's real contacts import template.** Joint contacts use `Title1…/Title2…` columns. |
 | `config/recipes/*.yaml` | Built-in column-matching recipes. Recipes saved in the app are stored in the database. |
 | `config/lookups/forenames.txt`, `surnames.txt` | Name lists used **only to spot contradictions**. They are deliberately small. Swap in fuller lists (e.g. ONS data) for better detection, and keep names used both ways (James, Thomas) in both files. |
 | `config/settings.yaml` | Chunk size, error budget, thresholds, placeholder dates, bulk-confirm threshold. |
@@ -102,8 +146,10 @@ All user-facing wording is in `backend/engine/messages.py`.
 
 ## Architecture
 ```
-React (Vite, TS, Tailwind, TanStack Query)
-   │  /api (session cookie + X-Requested-With)
+React web app (Vite, TS, Tailwind, TanStack Query)     React Native phone app (Expo, expo-router, TanStack Query)
+   │  /api (session cookie + X-Requested-With)              │  /api (per-device bearer token)
+   └──────────────────────── shared/ API types ─────────────┘
+   │
 FastAPI ── PostgreSQL (users, sessions, projects, files, recipes, runs, jobs, issues, decisions, exports, feedback, audit)
    │
 Job queue (Postgres SKIP LOCKED, heartbeats, stale-job re-queue) ──► Worker

@@ -10,7 +10,7 @@ tags:
 - tapOn: "Phone app tests.*"
 - tapOn: "agency_contacts_export.csv"
 - extendedWaitUntil:
-    visible: "Needs your decision"
+    visible: "Next to decide.*"
     timeout: 30000
 - tapOn: "Next to decide.*"
 - scrollUntilVisible:

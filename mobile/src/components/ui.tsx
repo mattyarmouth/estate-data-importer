@@ -294,7 +294,7 @@ export function Confirm({ open, title, message, confirmLabel, cancelLabel = "Can
     <Sheet open={open} title={title} onClose={onCancel} compact>
       {typeof message === "string" ? <Text style={T.body}>{message}</Text> : message}
       <View style={{ gap: 8, marginTop: 8 }}>
-        <Button title={confirmLabel} variant={danger ? "danger" : "primary"} onPress={onConfirm} full />
+        <Button title={confirmLabel} variant={danger ? "danger" : "primary"} onPress={onConfirm} full testID="confirm-yes" />
         <Button title={cancelLabel} variant="secondary" onPress={onCancel} full />
       </View>
     </Sheet>

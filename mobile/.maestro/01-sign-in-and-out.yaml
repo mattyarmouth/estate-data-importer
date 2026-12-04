@@ -8,10 +8,19 @@ name: Sign in, see the projects and this phone's settings, sign out
 - tapOn:
     id: "email"
 - inputText: ${MAESTRO_EMAIL}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "password"
+    direction: DOWN
 - tapOn:
     id: "password"
 - inputText: "not the password"
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "sign-in"
+    direction: DOWN
 - tapOn:
     id: "sign-in"
 - extendedWaitUntil:
@@ -30,6 +39,12 @@ name: Sign in, see the projects and this phone's settings, sign out
     element: "Sign out.*"
     direction: UP
 - tapOn: "Sign out.*"
+# signing out asks first
+- extendedWaitUntil:
+    visible: "Sign out of Data Importer?"
+    timeout: 10000
+- tapOn:
+    id: "confirm-yes"
 - extendedWaitUntil:
     visible: "Data Importer"
     timeout: 15000

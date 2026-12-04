@@ -8,10 +8,20 @@ appId: uk.co.dataimporter.app
 - tapOn:
     id: "email"
 - inputText: ${MAESTRO_EMAIL}
+# at large text sizes the keyboard can cover the password field
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "password"
+    direction: DOWN
 - tapOn:
     id: "password"
 - inputText: ${MAESTRO_PASSWORD}
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "sign-in"
+    direction: DOWN
 - tapOn:
     id: "sign-in"
 - extendedWaitUntil:

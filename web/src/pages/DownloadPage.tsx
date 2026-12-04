@@ -74,6 +74,9 @@ export default function DownloadPage() {
       </Card>
 
       <p className="text-sm text-slate-600">
+        Built by <a href="https://github.com/mattyarmouth/estate-data-importer" className="font-semibold text-brand-700 underline underline-offset-2">Matthew Clark</a> · React Native and React.
+      </p>
+      <p className="text-sm text-slate-600">
         Already have a login? <Link to="/login" className="font-semibold text-brand-700 underline underline-offset-2">Sign in to the website</Link>
       </p>
     </main>

@@ -3,6 +3,8 @@
 Turns estate agents' messy contact exports (from whatever CRM they used before) into clean, import-ready CSV files.
 Built as a **React Native phone app (Expo)** and a **React web app**, sharing one Python backend and one set of TypeScript types.
 
+**Built by [Matthew Clark](https://github.com/mattyarmouth)**, AI-first: I set the requirements and design, made the decisions, and reviewed, tested and deployed the work, with [Claude Code](https://claude.com/claude-code) as my pair-programmer.
+
 > **Core rule: a blank field is acceptable, a wrong field is not.** The engine only fills a value it can prove. Anything uncertain goes to a person, or is kept in the contact's notes. It never guesses.
 
 <p>

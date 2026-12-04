@@ -8,7 +8,11 @@ name: Sign in, see the projects and this phone's settings, sign out
 - tapOn:
     id: "email"
 - inputText: ${MAESTRO_EMAIL}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "password"
@@ -16,7 +20,11 @@ name: Sign in, see the projects and this phone's settings, sign out
 - tapOn:
     id: "password"
 - inputText: "not the password"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "sign-in"
@@ -29,11 +37,15 @@ name: Sign in, see the projects and this phone's settings, sign out
 - runFlow: subflows/sign-in.yaml
 - assertVisible: "New customer onboarding"
 - takeScreenshot: home
+# at 200% text this card is a long way down
 - scrollUntilVisible:
-    element: "This phone"
+    element: ".*This phone.*"
     direction: DOWN
-- assertVisible:
-    text: ".*Stays signed in for 30 days.*"
+    timeout: 60000
+- scrollUntilVisible:
+    element: ".*Stays signed in for 30 days.*"
+    direction: DOWN
+    timeout: 30000
 - takeScreenshot: this-phone
 - scrollUntilVisible:
     element: "Sign out.*"

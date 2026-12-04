@@ -7,6 +7,9 @@ tags:
   - writes
 ---
 - runFlow: subflows/sign-in.yaml
+- scrollUntilVisible:
+    element: "Phone app tests.*"
+    direction: DOWN
 - tapOn: "Phone app tests.*"
 - tapOn: "agency_contacts_export.csv"
 - extendedWaitUntil:

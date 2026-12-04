@@ -9,7 +9,11 @@ appId: uk.co.dataimporter.app
     id: "email"
 - inputText: ${MAESTRO_EMAIL}
 # at large text sizes the keyboard can cover the password field
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "password"
@@ -17,7 +21,11 @@ appId: uk.co.dataimporter.app
 - tapOn:
     id: "password"
 - inputText: ${MAESTRO_PASSWORD}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - scrollUntilVisible:
     element:
       id: "sign-in"

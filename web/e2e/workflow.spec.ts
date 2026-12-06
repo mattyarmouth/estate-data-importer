@@ -331,7 +331,7 @@ test("phone app page: download or home-screen instructions, and a link to share"
   else await expect(page.getByText("The Android app isn't ready to download yet")).toBeVisible();
   await expect(page.getByText("Add to Home Screen")).toBeVisible();
   await expect(page.getByRole("img", { name: /QR code/ }).first()).toBeVisible();
-  await expect(page.getByText(/\/phone-app$/)).toBeVisible();
+  await expect(page.getByText(/\/download$/)).toBeVisible();
   await checkScreen(page);
 });
 

@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+// Bundled so the app looks the same on every computer (it used to depend on Inter being installed).
+import "@fontsource-variable/inter";
 import "./index.css";
 
 const queryClient = new QueryClient({

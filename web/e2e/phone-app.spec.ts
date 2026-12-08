@@ -177,7 +177,9 @@ test("phone app switches between light and dark while open, and stays on the sam
   await page.getByRole("button", { name: "Create project" }).click();
   await expect(page.getByRole("button", { name: "Upload a contacts file" })).toBeVisible();
   const url = page.url();
-  const colour = () => page.getByText("Upload a contacts file").last().evaluate((e) => getComputedStyle(e).color);
+  // The project name is ordinary text, so its colour flips with the theme. (The button label is white in both themes,
+  // and which "Upload a contacts file" text rendered last used to depend on timing.)
+  const colour = () => page.getByText(name).first().evaluate((e) => getComputedStyle(e).color);
   const lightText = await colour();
 
   await page.emulateMedia({ colorScheme: "dark" });

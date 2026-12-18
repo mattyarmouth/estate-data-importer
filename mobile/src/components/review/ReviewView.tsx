@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { RefreshControl, Text, View } from "react-native";
+import { RefreshControl, Text, useWindowDimensions, View } from "react-native";
 import { KeyboardAwareScrollView, KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
@@ -64,6 +64,9 @@ function ProcessAgain({ fileId, onStarted }: { fileId: number; onStarted: () => 
 
 function Inner({ runId, fileId, onExportStarted, header }: { runId: number; fileId: number; onExportStarted: () => void; header?: React.ReactNode }) {
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  // Reserve a full line for the next action when scaling would squeeze the count into a narrow column.
+  const compact = width - 32 < 280 * fontScale;
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const needsY = useRef(0);
   const review = useQuery({ queryKey: qk.review(runId), queryFn: ({ signal }) => api<Review>(`/runs/${runId}/issues`, { signal }) });
@@ -101,6 +104,15 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
     if (!res.ok) setError(res.error);
   };
   const { decided, total } = r.decisions;
+  const progress = (
+    <View style={{ flex: compact ? undefined : 1, gap: 4 }}>
+      <Text style={[T.small, T.strong]}>{waitingGroups.length ? `${plural(h.waiting, "contact", "contacts")} waiting` : "Everything decided"}</Text>
+      {total > 0 && <ProgressBar done={decided} total={total} label={`${decided} of ${total} decided`} color={decided === total ? C.good : C.series} />}
+    </View>
+  );
+  const exportAnyway = waitingGroups.length > 0 && (
+    <Button title="Create import files anyway" variant="ghost" small onPress={() => setConfirmExport(true)} disabled={exporting} />
+  );
 
   return (
     <View style={{ flex: 1 }}>
@@ -109,6 +121,7 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
       <KeyboardAwareScrollView ref={scroll} bottomOffset={24} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.brand} onRefresh={async () => { setRefreshing(true); await refresh(); setRefreshing(false); }} />}>
         {header}
+        {compact && progress}
         {r.older_rules && <ProcessAgain fileId={fileId} onStarted={onExportStarted} />}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
           <Tile label="Contacts in the file" value={n(r.summary.total)} />
@@ -141,12 +154,13 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
           </View>
           {total > 0 && (
             <View style={{ gap: 4 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between" }}>
                 <Text style={T.small}>Decisions made</Text><Text style={[T.small, T.strong]}>{n(decided)} of {n(total)}</Text>
               </View>
               <ProgressBar done={decided} total={total} label="Decisions made" color={decided === total ? C.good : C.series} />
             </View>
           )}
+          {compact && exportAnyway}
           {waitingGroups.length === 0 && <Alert kind="success">Nothing is waiting for you. You can create the import files.</Alert>}
           {waitingGroups.map((g) => <IssueCard key={g.code} group={g} />)}
           <DoneList groups={doneGroups} />
@@ -183,19 +197,14 @@ function Inner({ runId, fileId, onExportStarted, header }: { runId: number; file
       </KeyboardAwareScrollView>
 
       <View style={{ borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10 + insets.bottom, gap: 8 }}
-        accessibilityLabel="Your progress">
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Text style={[T.small, T.strong]}>{waitingGroups.length ? `${plural(h.waiting, "contact", "contacts")} waiting` : "Everything decided"}</Text>
-            {total > 0 && <ProgressBar done={decided} total={total} label={`${decided} of ${total} decided`} color={decided === total ? C.good : C.series} />}
-          </View>
+        testID="review-footer" accessibilityLabel={compact ? "Review actions" : "Your progress"}>
+        <View style={compact ? undefined : { flexDirection: "row", alignItems: "center", gap: 12 }}>
+          {!compact && progress}
           {waitingGroups.length
             ? <Button title="Next to decide ↓" small onPress={goToDecisions} />
             : <Button title={exporting ? "Starting…" : "Create files"} small onPress={startExport} disabled={exporting} />}
         </View>
-        {waitingGroups.length > 0 && (
-          <Button title="Create import files anyway" variant="ghost" small onPress={() => setConfirmExport(true)} disabled={exporting} />
-        )}
+        {!compact && exportAnyway}
       </View>
       <Confirm open={confirmExport} title="Some contacts still need a decision" confirmLabel="Create the files anyway" cancelLabel="Keep reviewing"
         onConfirm={startExport} onCancel={() => setConfirmExport(false)}

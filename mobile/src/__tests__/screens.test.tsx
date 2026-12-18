@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
 import { ApiError } from "../lib/api";
 import { R, renderScreen, server } from "../../test/screens";
 import Login from "../app/login";
@@ -90,6 +91,25 @@ test("a file in review shows what needs a decision", async () => {
   await renderScreen(<FileScreen />);
   const first = R.review.needs_decision.find((g) => g.undecided_records > 0) ?? R.review.needs_decision[0];
   expect(await screen.findByText(first.title)).toBeTruthy();
+});
+
+test.each([1, 2])("review keeps the main action reachable at %dx text", async (fontScale) => {
+  const dims = jest.spyOn(Dimensions, "get").mockReturnValue({ width: 320, height: 640, scale: 2, fontScale });
+  try {
+    mockParams = { id: String(R.file.id) };
+    mockServer = server({ [`/files/${R.file.id}`]: { ...R.file, status: "review" } });
+    await renderScreen(<FileScreen />);
+    const footer = within(await screen.findByTestId("review-footer"));
+    expect(footer.getByText("Next to decide ↓")).toBeTruthy();
+    expect(screen.getByText(/contacts? waiting$/)).toBeTruthy();
+    expect(screen.getByText("Create import files anyway")).toBeTruthy();
+    expect(!!footer.queryByText(/contacts? waiting$/)).toBe(fontScale === 1);
+    expect(!!footer.queryByText("Create import files anyway")).toBe(fontScale === 1);
+    await fireEvent.press(screen.getByText("Create import files anyway"));
+    expect(await screen.findByText("Some contacts still need a decision")).toBeTruthy();
+  } finally {
+    dims.mockRestore();
+  }
 });
 
 test("review all: deciding asks for confirmation when the server says it's a big change, then sends it confirmed", async () => {

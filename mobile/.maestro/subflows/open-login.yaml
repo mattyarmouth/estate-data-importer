@@ -12,6 +12,12 @@ appId: uk.co.dataimporter.app
       visible: "New customer onboarding"
     file: sign-out.yaml
 - assertVisible: "Sign in to check and tidy your customers' contacts[.]"
+# Sign-out remembers the email. Start at the end so Backspace clears the suffix too.
 - tapOn:
     id: "email"
-- eraseText
+    point: "97%,50%"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - eraseText

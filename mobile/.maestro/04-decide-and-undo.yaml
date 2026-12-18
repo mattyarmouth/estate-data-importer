@@ -12,7 +12,6 @@ tags:
     element: "Phone app tests [(]automatic – not a customer[)].*"
     direction: DOWN
     timeout: 60000
-    centerElement: true
 - tapOn: "Phone app tests [(]automatic – not a customer[)].*"
 - extendedWaitUntil:
     visible: "Old system: Test data"

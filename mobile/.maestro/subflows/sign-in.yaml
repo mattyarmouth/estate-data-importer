@@ -8,3 +8,12 @@ appId: uk.co.dataimporter.app
 - extendedWaitUntil:
     visible: "Onboardings"
     timeout: 30000
+# The simulator can put a system sheet over the already-visible home screen.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Not Now"
+          optional: true
+      - assertNotVisible: "Save Password[?]"

@@ -12,8 +12,11 @@ tags:
     element: "Phone app tests [(]automatic – not a customer[)].*"
     direction: DOWN
     timeout: 60000
+    centerElement: true
 - tapOn: "Phone app tests [(]automatic – not a customer[)].*"
-- assertVisible: "Old system: Test data"
+- extendedWaitUntil:
+    visible: "Old system: Test data"
+    timeout: 15000
 - scrollUntilVisible:
     element: "agency_contacts_export[.]csv.*"
     direction: DOWN

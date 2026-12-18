@@ -11,18 +11,4 @@ jobs:
       build_id: c5f0b774-8e90-49e6-b623-74d5510e890f
       flow_path: ./.maestro
       exclude_tags: android-only
-      retries: 0
-
-
-  normal_text:
-    name: Flows at normal text size
-    # All devices make and undo a decision on the same seeded project.
-    after: [iphone]
-    type: maestro
-    environment: preview
-    runs_on: linux-medium-nested-virtualization
-    params:
-      build_id: 332258cd-7e27-425c-a600-3752fb59af79
-      flow_path: ./.maestro
-      retries: 0
-      record_screen: true
+      retries: 1

@@ -1,0 +1,57 @@
+name: Verify importer updates
+on:
+  push:
+    branches: [ci/verify-importer-sdk58]
+permissions:
+  contents: read
+jobs:
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm ci
+      - run: npx expo install --fix
+      - name: Record the public package manifest and lockfile changes
+        run: |
+          git diff --stat
+          git diff -- package.json package-lock.json
+      - run: npm ci && npx expo install --check && npm run typecheck && npx expo lint && npm run test:coverage && npm run export:web
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: sudo apt-get install -y postgresql-client
+      - run: python -m venv .venv && .venv/bin/pip install -r backend/requirements.txt
+      - run: cd web && npm ci && npm run build
+      - run: cd mobile && npm ci && npx expo export -p web
+      - run: cd web && npx playwright install --with-deps chromium
+      - name: Render the review fixture on Linux
+        run: |
+          cd web
+          npx playwright test e2e/visual.spec.ts --project=nightly --grep "review screen layout" --update-snapshots=changed
+          file=e2e/visual.spec.ts-snapshots/review-needs-decision-nightly-linux.png
+          git diff --stat
+          echo BEGIN_REVIEW_IMAGE
+          base64 -w 2000 "$file"
+          echo END_REVIEW_IMAGE
+      - name: Verify both visual tests and recovery with unchanged thresholds
+        run: cd web && npx playwright test --project=setup --project=nightly

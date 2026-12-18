@@ -1,37 +1,10 @@
 appId: uk.co.dataimporter.app
 ---
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: "Data Importer"
-    timeout: 30000
-- tapOn:
-    id: "email"
+- runFlow: open-login.yaml
 - inputText: ${MAESTRO_EMAIL}
-# at large text sizes the keyboard can cover the password field
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "password"
-    direction: DOWN
-- tapOn:
-    id: "password"
+- runFlow: focus-password.yaml
 - inputText: ${MAESTRO_PASSWORD}
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "sign-in"
-    direction: DOWN
-- tapOn:
-    id: "sign-in"
+- runFlow: submit-login.yaml
 - extendedWaitUntil:
     visible: "Onboardings"
     timeout: 30000

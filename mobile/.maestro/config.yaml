@@ -1,6 +1,6 @@
 # Flows run on Android emulators and an iPhone simulator by .eas/workflows/emulator-tests.yml.
 # They sign in with a test account given as EAS environment variables MAESTRO_EMAIL and MAESTRO_PASSWORD
-# (environment "preview"), and only read – they never create or change customer data.
+# (environment "preview"), and only change the seeded test project, undoing the single decision.
 flows:
   - "*.yaml"
 excludeFlows:

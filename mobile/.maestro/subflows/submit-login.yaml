@@ -1,0 +1,20 @@
+appId: uk.co.dataimporter.app
+---
+# On iOS, use the password field's onSubmitEditing before focus can move.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: enter
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: "sign-in"
+          direction: DOWN
+      - tapOn:
+          id: "sign-in"
+          enabled: true

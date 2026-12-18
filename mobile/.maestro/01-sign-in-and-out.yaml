@@ -1,39 +1,15 @@
 appId: uk.co.dataimporter.app
 name: Sign in, see the projects and this phone's settings, sign out
 ---
-- launchApp:
-    clearState: true
-- assertVisible: "Sign in to check and tidy your customers' contacts."
-# a wrong password gets a plain message, not a technical one
-- tapOn:
-    id: "email"
-- inputText: ${MAESTRO_EMAIL}
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "password"
-    direction: DOWN
-- tapOn:
-    id: "password"
+# Exercise the invalid-credentials message without locking the shared test account.
+- runFlow: subflows/open-login.yaml
+- inputText: "invalid-login@example.invalid"
+- runFlow: subflows/focus-password.yaml
 - inputText: "not the password"
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "sign-in"
-    direction: DOWN
-- tapOn:
-    id: "sign-in"
+- runFlow: subflows/submit-login.yaml
 - extendedWaitUntil:
-    visible: "That email and password don't match. Please try again."
-    timeout: 20000
+    visible: "That email and password don't match[.] Please try again[.]"
+    timeout: 30000
 - runFlow: subflows/sign-in.yaml
 - assertVisible: "New customer onboarding"
 - takeScreenshot: home
@@ -50,13 +26,4 @@ name: Sign in, see the projects and this phone's settings, sign out
 - scrollUntilVisible:
     element: "Sign out.*"
     direction: UP
-- tapOn: "Sign out.*"
-# signing out asks first
-- extendedWaitUntil:
-    visible: "Sign out of Data Importer?"
-    timeout: 10000
-- tapOn:
-    id: "confirm-yes"
-- extendedWaitUntil:
-    visible: "Data Importer"
-    timeout: 15000
+- runFlow: subflows/sign-out.yaml

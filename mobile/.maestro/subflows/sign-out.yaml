@@ -1,0 +1,11 @@
+appId: uk.co.dataimporter.app
+---
+- tapOn: "Sign out.*"
+- extendedWaitUntil:
+    visible: "Sign out of Data Importer[?]"
+    timeout: 10000
+- tapOn:
+    id: "confirm-yes"
+- extendedWaitUntil:
+    visible: "Data Importer"
+    timeout: 15000

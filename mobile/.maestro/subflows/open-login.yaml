@@ -1,0 +1,23 @@
+appId: uk.co.dataimporter.app
+---
+- launchApp:
+    clearState: true
+# A simulator can retain this app's SecureStore session across launches.
+# Sign out through the app without clearing the simulator's whole keychain.
+- extendedWaitUntil:
+    visible: "Data Importer|New customer onboarding"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "New customer onboarding"
+    file: sign-out.yaml
+- assertVisible: "Sign in to check and tidy your customers' contacts[.]"
+# Sign-out remembers the email. Start at the end so Backspace clears the suffix too.
+- tapOn:
+    id: "email"
+    point: "97%,50%"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - eraseText

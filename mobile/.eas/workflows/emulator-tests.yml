@@ -23,6 +23,8 @@ jobs:
   normal_text:
     name: Flows at normal text size
     needs: [build]
+    # All devices make and undo a decision on the same seeded project.
+    after: [iphone]
     type: maestro
     environment: preview
     runs_on: linux-medium-nested-virtualization
@@ -35,6 +37,7 @@ jobs:
   large_text:
     name: Flows at 200% text size
     needs: [build]
+    after: [normal_text]
     type: maestro
     environment: preview
     runs_on: linux-medium-nested-virtualization

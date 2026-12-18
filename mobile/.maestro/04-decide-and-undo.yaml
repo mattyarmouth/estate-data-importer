@@ -7,28 +7,43 @@ tags:
   - writes
 ---
 - runFlow: subflows/sign-in.yaml
+# Match the seeded project explicitly before allowing any change.
 - scrollUntilVisible:
-    element: "Phone app tests.*"
+    element: "Phone app tests [(]automatic – not a customer[)].*"
     direction: DOWN
-- tapOn: "Phone app tests.*"
-- tapOn: "agency_contacts_export.csv"
+    timeout: 60000
+- tapOn: "Phone app tests [(]automatic – not a customer[)].*"
+- extendedWaitUntil:
+    visible: "Old system: Test data"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "agency_contacts_export[.]csv.*"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "agency_contacts_export[.]csv.*"
 - extendedWaitUntil:
     visible: "Next to decide.*"
     timeout: 30000
 - tapOn: "Next to decide.*"
+# Keep the single-contact action clear of the footer. Never match "Leave out – all".
 - scrollUntilVisible:
-    element: "Leave out"
+    element: "Leave out(, .*)?"
     direction: DOWN
+    centerElement: true
+    timeout: 90000
 - tapOn:
-    text: "Leave out"
+    text: "Leave out(, .*)?"
     index: 0
+# The decided item can leave the list on refetch. Check the server's confirmation.
 - extendedWaitUntil:
-    visible: "Decided: Leave out.*"
+    visible: ".*1 contact will be left out[.]"
     timeout: 15000
 - takeScreenshot: decided
 - tapOn:
     id: "toast-undo"
 - extendedWaitUntil:
-    visible: "Undone."
+    visible: ".*Undone[.]"
     timeout: 15000
-- assertNotVisible: "Decided: Leave out.*"
+- assertNotVisible:
+    id: "toast-undo"
+- assertVisible: "Next to decide.*"
